@@ -5,12 +5,14 @@
 import { Effect, Layer, type Scope } from 'effect'
 import { NoteSearch } from 'nitro-note-index/effect'
 import { FakeNoteIndex, TestClock } from 'nitro-note-index/testing'
+import { Camera, Documents, Speech, TestCamera, TestDocuments, TestSpeech } from 'nitro-system/effect'
 import { describe, expect, it } from 'vitest'
 
 import { App } from '../playground/app.ts'
 import { computeHeavyRow, computeRow, ROWS, SHOWN } from '../playground/frameBudget.ts'
 import { LIST_SIZE } from '../playground/nativeList.ts'
 import { LETTER_MS, NOTE_COUNT, SearchCommands, SearchEngines, SENTENCE } from '../playground/search.ts'
+import { SystemCommands } from '../playground/system.ts'
 import { FrameBudget } from '../src/FrameBudget.ts'
 import { fakeLayout, type FakeLayoutNode } from '../src/testing/FakeLayout.ts'
 import { type FakePhone, makeFakePhone } from '../src/testing/FakeNitro.ts'
@@ -24,7 +26,7 @@ const provideForTest =
   <A, E, R>(effect: Effect.Effect<A, E, R>): Effect.Effect<A, E, Exclude<R, ROut> | RIn | Scope.Scope> =>
     Effect.flatMap(Layer.build(layer), context => Effect.provideContext(effect, context as never)) as never
 
-const start = (phone: FakePhone = makeFakePhone()) =>
+const start = (phone: FakePhone = makeFakePhone(), options: { readonly hasSheets?: boolean } = {}) =>
   Effect.gen(function* () {
     // Each search has its own clock, so a test sees which one did the work.
     const swift = { clock: new TestClock(), fake: undefined as unknown as FakeNoteIndex }
@@ -34,12 +36,30 @@ const start = (phone: FakePhone = makeFakePhone()) =>
       swift: NoteSearch.layer(() => swift.fake),
       js: NoteSearch.mainThread({ clock: js.clock, now: () => js.clock.now }),
     })
-    const services = Layer.mergeAll(FrameBudget.layer(phone, { budgetMs: 6 }), SearchCommands.pipe(Layer.provideMerge(engines)))
+    const system = SystemCommands.pipe(Layer.provideMerge(Layer.mergeAll(Speech.Test, Documents.Test, Camera.Test)))
+    const services = Layer.mergeAll(
+      FrameBudget.layer(phone, { budgetMs: 6 }),
+      SearchCommands.pipe(Layer.provideMerge(engines)),
+      system,
+    )
     const context = yield* Layer.build(services)
-    const app = yield* NitroTest.mount(App, { glassSupported: false, topInset: 0 }, { phone }).pipe(
+    const app = yield* NitroTest.mount(
+      App,
+      { glassSupported: false, hasSheets: options.hasSheets ?? true, topInset: 0 },
+      { phone },
+    ).pipe(Effect.provideContext(context as never))
+    const fakes = yield* Effect.all({ speech: TestSpeech, documents: TestDocuments, camera: TestCamera }).pipe(
       Effect.provideContext(context as never),
     )
-    return { app, phone, swift, js }
+    return {
+      app,
+      phone,
+      swift,
+      js,
+      speech: fakes.speech.fake,
+      documents: fakes.documents.fake,
+      camera: fakes.camera.fake,
+    }
   })
 
 const open = (app: { press: (id: string) => Effect.Effect<void> }, screen: string) => app.press(`menu-${screen}`)
@@ -49,7 +69,7 @@ describe('the playground', () => {
     run(
       Effect.gen(function* () {
         const { app } = yield* start()
-        for (const screen of ['Counter', 'Typing', 'NativeList', 'Touch', 'FrameBudget', 'Search', 'Glass']) {
+        for (const screen of ['Counter', 'Typing', 'NativeList', 'Touch', 'FrameBudget', 'Search', 'Glass', 'System']) {
           expect(app.has(`menu-${screen}`)).toBe(true)
         }
         yield* open(app, 'Counter')
@@ -528,6 +548,194 @@ describe('the playground', () => {
         expect(panel.translation.y).toBe(110)
         yield* app.pan('glass-panel', 'ended', { x: 0, y: 30 })
         expect(panel.translation.y).toBe(110)
+      }),
+    ))
+
+  // SYSTEM
+
+  it('system, sheet: opens with three heights; its subtree mounts, sends Messages to the screen, and unmounts on Close', () =>
+    run(
+      Effect.gen(function* () {
+        const { app } = yield* start()
+        yield* open(app, 'System')
+        expect(app.text('system-sheet-line')).toBe('Closed. Opened 0 times. Added 0.')
+        expect(app.has('system-sheet-count')).toBe(false)
+        yield* app.press('system-open-sheet')
+        const sheet = app.sheet('system-sheet')
+        expect(sheet.state).toBe('open')
+        expect(sheet.options?.detents).toEqual([{ kind: 'height', height: 260 }, { kind: 'medium' }, { kind: 'large' }])
+        expect(sheet.options?.grabberVisible).toBe(true)
+        expect(app.text('system-sheet-count')).toBe('Added 0.')
+        yield* app.press('system-sheet-add')
+        yield* app.press('system-sheet-add')
+        expect(app.text('system-sheet-count')).toBe('Added 2.')
+        expect(app.text('system-sheet-line')).toBe('Open. Opened 1 time. Added 2.')
+        yield* app.press('system-sheet-close')
+        expect(sheet.state).toBe('closed')
+        expect(app.has('system-sheet-count')).toBe(false)
+        expect(app.text('system-sheet-line')).toBe('Closed with its button. Opened 1 time. Added 2.')
+      }),
+    ))
+
+  it('system, sheet: a swipe down closes it and the screen says so', () =>
+    run(
+      Effect.gen(function* () {
+        const { app } = yield* start()
+        yield* open(app, 'System')
+        yield* app.press('system-open-sheet')
+        yield* app.swipeSheetDown('system-sheet')
+        expect(app.has('system-sheet-count')).toBe(false)
+        expect(app.text('system-sheet-line')).toBe('Swiped away. Opened 1 time. Added 0.')
+        yield* app.press('system-open-sheet')
+        expect(app.text('system-sheet-line')).toBe('Open. Opened 2 times. Added 0.')
+      }),
+    ))
+
+  it('system, sheet: without nitro-system there is no button, and the row says why', () =>
+    run(
+      Effect.gen(function* () {
+        const { app } = yield* start(makeFakePhone({ system: false }), { hasSheets: false })
+        yield* open(app, 'System')
+        expect(app.has('system-open-sheet')).toBe(false)
+        expect(app.text('system-sheet-line')).toBe('Sheets need nitro-system, on iOS.')
+      }),
+    ))
+
+  it('system, context menu: the card has Copy, Share and a red Delete; a pick shows its title', () =>
+    run(
+      Effect.gen(function* () {
+        const { app } = yield* start()
+        yield* open(app, 'System')
+        expect(app.view('system-card').menu?.actions).toEqual([
+          { id: 'copy', title: 'Copy', systemImage: 'doc.on.doc', destructive: false },
+          { id: 'share', title: 'Share', systemImage: 'square.and.arrow.up', destructive: false },
+          { id: 'delete', title: 'Delete', systemImage: 'trash', destructive: true },
+        ])
+        expect(app.text('system-menu-line')).toBe('Nothing picked yet.')
+        yield* app.chooseContextAction('system-card', 'delete')
+        expect(app.text('system-menu-line')).toBe('Picked Delete.')
+      }),
+    ))
+
+  it('system, speech: partial words fill the line as they come, the final text ends it', () =>
+    run(
+      Effect.gen(function* () {
+        const { app, speech } = yield* start()
+        yield* open(app, 'System')
+        yield* app.press('system-listen')
+        expect(speech.isListening).toBe(true)
+        expect(app.text('system-listen')).toBe('Stop')
+        expect(app.text('system-speech-line')).toBe('Listening.')
+        speech.hear('plan')
+        yield* app.settle
+        expect(app.text('system-transcript')).toBe('plan')
+        speech.hear('plan the week')
+        yield* app.settle
+        expect(app.text('system-transcript')).toBe('plan the week')
+        yield* app.press('system-listen')
+        expect(speech.stops).toBe(1)
+        speech.finish('Plan the week.')
+        yield* app.settle
+        expect(app.text('system-transcript')).toBe('Plan the week.')
+        expect(app.text('system-speech-line')).toBe('Done.')
+        expect(app.text('system-listen')).toBe('Listen')
+        expect(speech.cancels).toBe(0)
+      }),
+    ))
+
+  it('system, speech: a refused microphone, and an error, are said in the row', () =>
+    run(
+      Effect.gen(function* () {
+        const { app, speech } = yield* start()
+        yield* open(app, 'System')
+        speech.permission = 'denied'
+        yield* app.press('system-listen')
+        expect(speech.starts).toBe(0)
+        expect(app.text('system-speech-line')).toBe('The microphone is denied.')
+        speech.permission = 'granted'
+        yield* app.press('system-listen')
+        speech.fail('No speech was heard.')
+        yield* app.settle
+        expect(app.text('system-speech-line')).toBe('No speech was heard.')
+        expect(app.text('system-listen')).toBe('Listen')
+      }),
+    ))
+
+  it('system, speech: leaving the screen while listening cancels the session', () =>
+    run(
+      Effect.gen(function* () {
+        const { app, speech } = yield* start()
+        yield* open(app, 'System')
+        yield* app.press('system-listen')
+        expect(speech.isListening).toBe(true)
+        yield* app.press('back')
+        expect(speech.isListening).toBe(false)
+        expect(speech.cancels).toBe(1)
+      }),
+    ))
+
+  it('system, document: the picked file shows its name, size and type, then how long it is as base64', () =>
+    run(
+      Effect.gen(function* () {
+        const { app, documents } = yield* start()
+        yield* open(app, 'System')
+        expect(app.has('system-read')).toBe(false)
+        yield* app.press('system-pick')
+        expect(documents.isOpen).toBe(true)
+        expect(app.text('system-document-line')).toBe('Picking.')
+        documents.choose('Plan.pdf', 'application/pdf', new Uint8Array(1536))
+        yield* app.settle
+        expect(app.text('system-document-line')).toBe('Plan.pdf, 1.5 KB, application/pdf.')
+        yield* app.press('system-read')
+        expect(app.text('system-document-line')).toBe('Plan.pdf, 1.5 KB, read as 2048 base64 characters.')
+        yield* app.press('system-pick')
+        documents.cancel()
+        yield* app.settle
+        expect(app.text('system-document-line')).toBe('Cancelled.')
+      }),
+    ))
+
+  it('system, camera: where there is no camera the row says so', () =>
+    run(
+      Effect.gen(function* () {
+        const { app } = yield* start()
+        yield* open(app, 'System')
+        expect(app.view('system-camera').kind).toBe('CameraView')
+        expect(app.text('system-photo-line')).toBe('No camera here. The simulator has none.')
+      }),
+    ))
+
+  it('system, camera: allow, take a photo from the preview on screen, and flip to the front', () =>
+    run(
+      Effect.gen(function* () {
+        const phone = makeFakePhone({ camera: true })
+        phone.photos.push({ uri: 'file:///tmp/photo-1.jpg', width: 3024, height: 4032 })
+        const { app, camera } = yield* start(phone)
+        camera.isAvailable = true
+        yield* open(app, 'System')
+        expect(app.text('system-photo-line')).toBe('No photo yet.')
+        expect(app.has('system-photo')).toBe(false)
+        yield* app.press('system-allow-camera')
+        expect(camera.asks).toBe(1)
+        yield* app.press('system-photo')
+        expect(app.text('system-photo-line')).toBe('photo-1.jpg, 3024 by 4032.')
+        expect(phone.log.filter(line => line.endsWith('CameraView.takePhoto()'))).toHaveLength(1)
+        yield* app.press('system-flip')
+        expect(app.view('system-camera').position).toBe('front')
+        expect(app.text('system-flip')).toBe('Front')
+      }),
+    ))
+
+  it('system, camera: a refused camera is said in the row', () =>
+    run(
+      Effect.gen(function* () {
+        const { app, camera } = yield* start(makeFakePhone({ camera: true }))
+        camera.isAvailable = true
+        camera.answer = 'denied'
+        yield* open(app, 'System')
+        yield* app.press('system-allow-camera')
+        expect(app.text('system-photo-line')).toBe('The camera is denied.')
+        expect(app.has('system-photo')).toBe(false)
       }),
     ))
 })

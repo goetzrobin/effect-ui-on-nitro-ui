@@ -125,9 +125,7 @@ export class FakeDocumentPicker implements DocumentPickerApi {
   readBase64(uri: string): Promise<string> {
     const bytes = this.files.get(uri)
     if (bytes === undefined) return Promise.reject(new Error(`No file at ${uri}`))
-    let binary = ''
-    for (const byte of bytes) binary += String.fromCharCode(byte)
-    return Promise.resolve(btoa(binary))
+    return Promise.resolve(base64(bytes))
   }
 
   readBytes(uri: string): Promise<ArrayBuffer> {
@@ -142,6 +140,23 @@ export class FakeDocumentPicker implements DocumentPickerApi {
     this.waiting = undefined
     waiting(picked)
   }
+}
+
+const ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/'
+
+/** Standard base64 with padding, written out: neither Hermes nor every tsconfig here has `btoa`. */
+const base64 = (bytes: Uint8Array): string => {
+  let out = ''
+  for (let at = 0; at < bytes.length; at += 3) {
+    const a = bytes[at]!
+    const b = bytes[at + 1]
+    const c = bytes[at + 2]
+    out += ALPHABET[a >> 2]
+    out += ALPHABET[((a & 3) << 4) | ((b ?? 0) >> 4)]
+    out += b === undefined ? '=' : ALPHABET[((b & 15) << 2) | ((c ?? 0) >> 6)]
+    out += c === undefined ? '=' : ALPHABET[c & 63]
+  }
+  return out
 }
 
 /** The camera's permission and availability. Photos come from the preview view (the fake phone's). */

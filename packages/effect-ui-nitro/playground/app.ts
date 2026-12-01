@@ -16,6 +16,7 @@ import { Glass } from './glass.ts'
 import * as Look from './look.ts'
 import { NativeList } from './nativeList.ts'
 import { Search } from './search.ts'
+import { System } from './system.ts'
 import { Touch } from './touch.ts'
 import { Typing } from './typing.ts'
 
@@ -27,6 +28,7 @@ export const screens = [
   { screen: 'FrameBudget', title: 'Frame budget', what: 'Big work split across frames, three ways.' },
   { screen: 'Search', title: 'Search', what: 'Notes searched off the main thread, or on it.' },
   { screen: 'Glass', title: 'Glass', what: 'Liquid Glass on iOS 26 and later.' },
+  { screen: 'System', title: 'System', what: 'Sheet, context menu, speech, a document and the camera.' },
 ] as const
 
 const Screen = Schema.Literals(['Menu', ...screens.map(each => each.screen)])
@@ -39,6 +41,8 @@ export const AppMessage = UiSchema.TaggedEnum({
 
 export const AppProps = Schema.Struct({
   glassSupported: Schema.Boolean,
+  /** Whether nitro-system's sheets are in the app (iOS). */
+  hasSheets: Schema.Boolean,
   /** Space at the top for the status bar. The playground does not read the phone's safe area. */
   topInset: Schema.Number,
 })
@@ -87,6 +91,8 @@ export const App = Nitro.component({
           return Search(h, {})
         case 'Glass':
           return Glass(h, { props: { isSupported: h.props.glassSupported } })
+        case 'System':
+          return System(h, { props: { hasSheets: h.props.hasSheets } })
       }
     }
     return h.view.layout({ flex: 1, paddingTop: h.props.topInset }).style({ background: Look.PAPER }).children(
