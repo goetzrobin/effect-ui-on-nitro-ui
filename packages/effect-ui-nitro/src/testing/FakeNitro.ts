@@ -28,6 +28,7 @@ import type {
   NContainerView,
   NGestureRecognizer,
   NGlassView,
+  NKeyboard,
   NLabel,
   NListView,
   NLongPressGestureRecognizer,
@@ -248,7 +249,16 @@ export class FakeView implements NContainerView, NLabel, NTextInput, NScrollView
   setEstimatedItemSize(size: number | undefined): void {
     this.note(`setEstimatedItemSize(${show(size)})`)
   }
-  setAnchorItemId(): void {}
+  /** The last anchor the host set, as `id@alignment`, or undefined. */
+  anchor: string | undefined
+  setAnchorItemId(id: string | undefined, alignment?: number): void {
+    this.note(`setAnchorItemId(${show(id)}, ${show(alignment)})`)
+    this.anchor = id === undefined ? undefined : `${id}@${alignment ?? 0}`
+  }
+  /** A finger drags the list: the phone forgets its anchor, as UIKit's list does. */
+  drag(): void {
+    this.anchor = undefined
+  }
   applySnapshot(items: Array<ListItemDescriptor>, animated: boolean, renderer: Renderer, onApplied: () => void): void {
     this.note(`applySnapshot(${items.length} items, ${animated})`)
     const queue = this.queueMicrotask
@@ -403,8 +413,14 @@ export interface FakePhone extends Natives {
   readonly touch: (view: FakeView, phase: 'down' | 'up' | 'cancel') => void
   /** A finger drags: `at` is how far it moved since `began`, `speed` in points per second. */
   readonly pan: (view: FakeView, phase: 'began' | 'changed' | 'ended', at: Point, speed?: Point) => void
+  /** A finger rests on the view until its long press fires. */
+  readonly hold: (view: FakeView) => void
   /** Every recogniser made so far, live or disposed. */
   readonly recognizers: Array<FakeRecognizer>
+  /** The keyboard: move it with `setInset`. */
+  readonly keyboard: NKeyboard & { readonly setInset: (inset: number) => void; dismissed: number }
+  /** Links the app asked to open, in order. */
+  readonly opened: Array<string>
 }
 
 export type FakePhoneOptions = Readonly<{
@@ -441,14 +457,42 @@ export const makeFakePhone = (options: FakePhoneOptions = {}): FakePhone => {
     recognizers.push(made)
     return made
   }
-  const recognizerOf = <K extends FakeRecognizer['kind']>(view: FakeView, kind: K) => {
-    const found = view.recognizers.find(each => each.kind === kind)
-    if (found === undefined) throw new Error(`#${view.id} has no ${kind} recogniser`)
+  const recognizerOf = <K extends FakeRecognizer['kind']>(view: FakeView, kind: K, isHold = false) => {
+    const found = view.recognizers.find(
+      each => each.kind === kind && (kind !== 'LongPress' || ((each as FakeLongPress).minimumPressDuration > 0) === isHold),
+    )
+    if (found === undefined) throw new Error(`#${view.id} has no ${isHold ? 'held ' : ''}${kind} recogniser`)
     found.check()
     return found as Extract<FakeRecognizer, { kind: K }>
   }
+  const keyListeners = new Set<(inset: number) => void>()
+  let inset = 0
+  const keyboard = {
+    dismissed: 0,
+    get inset() {
+      return inset
+    },
+    onInsetChanged: (listener: (inset: number) => void) => {
+      keyListeners.add(listener)
+      return { remove: () => void keyListeners.delete(listener) }
+    },
+    setInset: (next: number) => {
+      inset = next
+      for (const listener of [...keyListeners]) listener(next)
+    },
+    dismiss: () => {
+      keyboard.dismissed++
+      keyboard.setInset(0)
+    },
+  }
+  const opened: Array<string> = []
   Object.assign(phone, {
     root: phone.make('View'),
+    keyboard,
+    opened,
+    openURL: (url: string) => {
+      opened.push(url)
+    },
     createView: () => phone.make('View'),
     createLabel: () => phone.make('Label'),
     createTextInput: (multiline: boolean) => {
@@ -506,6 +550,14 @@ export const makeFakePhone = (options: FakePhoneOptions = {}): FakePhone => {
       press.state = phase === 'down' ? GestureState.Began : phase === 'up' ? GestureState.Ended : GestureState.Cancelled
       press.onLongPress?.(press, view)
       if (phase !== 'down') press.state = GestureState.Possible
+    },
+    hold: (view: FakeView) => {
+      const press = recognizerOf(view, 'LongPress', true)
+      press.state = GestureState.Began
+      press.onLongPress?.(press, view)
+      press.state = GestureState.Ended
+      press.onLongPress?.(press, view)
+      press.state = GestureState.Possible
     },
     pan: (view: FakeView, phase: 'began' | 'changed' | 'ended', at: Point, speed: Point = { x: 0, y: 0 }) => {
       const pan = recognizerOf(view, 'Pan')

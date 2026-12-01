@@ -18,6 +18,7 @@ import type {
   NContainerView,
   NGlassView,
   NLabel,
+  NKeyboard,
   NListView,
   NLongPressGestureRecognizer,
   NPanGestureRecognizer,
@@ -36,13 +37,33 @@ const hybridClass = <T, Args extends Array<unknown> = []>(name: string): Constru
 const optionalClass = <T>(name: string): Constructor<T> | undefined =>
   NitroModules.hasHybridClass(name) ? hybridClass<T>(name) : undefined
 
-export const makeNatives = (): Natives => {
+/** The parts of Nitro UI's `ViewController` the keyboard needs. */
+export interface KeyboardController {
+  readonly keyboardInset: number
+  addOnKeyboardInsetChangedListener(listener: (inset: number) => void): { remove(): void }
+}
+
+const makeKeyboard = (controller: KeyboardController): NKeyboard => {
+  const Keyboard = hybridClass<object>('renderer.Keyboard') as unknown as { dismiss(options?: object): Promise<void> }
+  return {
+    get inset() {
+      return controller.keyboardInset
+    },
+    onInsetChanged: listener => controller.addOnKeyboardInsetChangedListener(listener),
+    dismiss: () => {
+      Keyboard.dismiss({ animated: true }).catch(() => {})
+    },
+  }
+}
+
+export const makeNatives = (controller?: KeyboardController): Natives => {
   const ListView = hybridClass<NListView, [(apply: () => void) => void]>('renderer.ListView')
   const Tap = hybridClass<NTapGestureRecognizer>('renderer.TapGestureRecognizer')
   const LongPress = hybridClass<NLongPressGestureRecognizer>('renderer.LongPressGestureRecognizer')
   const Pan = hybridClass<NPanGestureRecognizer>('renderer.PanGestureRecognizer')
   const Glass = optionalClass<NGlassView>('glass.NativeLiquidGlassView')
   const LiquidGlass = optionalClass<object>('glass.LiquidGlass') as unknown as { readonly isSupported: boolean } | undefined
+  const Linking = optionalClass<object>('core.Linking') as unknown as { openURL(url: string): Promise<void> } | undefined
   return {
     createView: () => Application.createView() as unknown as NContainerView,
     createLabel: () => new Label() as unknown as NLabel,
@@ -56,6 +77,11 @@ export const makeNatives = (): Natives => {
     createLongPress: () => new LongPress(),
     createPan: () => new Pan(),
     layout: globalThis.nitroLayout,
+    keyboard: controller === undefined ? undefined : makeKeyboard(controller),
+    openURL: url => {
+      if (Linking === undefined) console.error(`No Linking module to open ${url}`)
+      else Linking.openURL(url).catch(() => console.error(`No app opened ${url}`))
+    },
     now: () => performance.now(),
     requestAnimationFrame: callback => requestAnimationFrame(callback),
     cancelAnimationFrame: id => cancelAnimationFrame(id),

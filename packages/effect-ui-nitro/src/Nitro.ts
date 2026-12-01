@@ -122,8 +122,26 @@ export interface Rows<Item = any> {
   readonly height?: ((item: Item) => number) | undefined
 }
 
+/**
+ * Keeps one row lined up in the list's viewport until a finger drags the
+ * list: `alignment` 0 puts the row's top at the top, 1 its bottom at the
+ * bottom. Nitro UI's `setAnchorItemId`. It holds while that row grows, so
+ * a chat keeps its newest message in view as the reply streams in.
+ *
+ * The phone forgets the anchor when the list is dragged. Sending the same
+ * anchor again does nothing; change `turn` to set it again after a drag.
+ */
+export interface ListAnchor {
+  readonly id: string
+  readonly alignment?: number | undefined
+  /** A number that changes each time the anchor should be set again. */
+  readonly turn?: number | undefined
+}
+
 export interface ListProps extends ViewProps {
   readonly rows?: Rows | undefined
+  /** See `ListAnchor`. Undefined lets the list scroll freely. */
+  readonly anchor?: ListAnchor | undefined
 }
 
 /** What each tag's `.style(...)` and `.set(...)` take. */
@@ -182,6 +200,8 @@ export interface Events {
   readonly pan: PanPayload
   /** A finger let go of a view with `.drag(...)`. */
   readonly dragEnd: DragEndPayload
+  /** A finger has rested on the view for half a second. Sent once, when that time is up. */
+  readonly longPress: PressPayload
 }
 
 export interface TextInputEvents {

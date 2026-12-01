@@ -253,6 +253,7 @@ export const makeHost = (natives: Natives, rootView: NView): NitroHostHandle => 
       const list = makeListController(node, node.view as NListView, listHooks)
       lists.set(node, list)
       list.setRows(node.props['rows'] as Nitro.Rows | undefined)
+      list.setAnchor(node.props['anchor'] as Nitro.ListAnchor | undefined)
       listsToFlush.add(list)
     }
   }
@@ -351,6 +352,15 @@ export const makeHost = (natives: Natives, rootView: NView): NitroHostHandle => 
       }
       return touch
     }
+    if (kind === 'hold') {
+      // UIKit's own long press: half a second, then one event.
+      const hold = natives.createLongPress()
+      hold.minimumPressDuration = 0.5
+      hold.onLongPress = (recognizer: NLongPressGestureRecognizer) => {
+        if (recognizer.state === GestureState.Began) fire(node, 'longPress', {})
+      }
+      return hold
+    }
     const pan = natives.createPan()
     if (kind === 'drag') {
       // Each step reads the pan's translation and makes one setTranslation
@@ -396,6 +406,7 @@ export const makeHost = (natives: Natives, rootView: NView): NitroHostHandle => 
     const pressNeedsTouch =
       has('pressIn') || has('pressOut') || node.props[Nitro.PRESSED_STYLE] !== undefined
     if (PRESS_EVENTS.some(has)) wants.add(pressNeedsTouch ? 'touch' : 'tap')
+    if (has('longPress')) wants.add('hold')
     // A dragged view's pan moves it; it sends no pan events.
     if (node.props[Nitro.DRAG] !== undefined) wants.add('drag')
     else if (has('pan')) wants.add('pan')
@@ -493,6 +504,14 @@ export const makeHost = (natives: Natives, rootView: NView): NitroHostHandle => 
         const list = lists.get(node)
         if (list !== undefined) {
           list.setRows(value as Nitro.Rows | undefined)
+          listsToFlush.add(list)
+        }
+        return
+      }
+      case 'anchor': {
+        const list = lists.get(node)
+        if (list !== undefined) {
+          list.setAnchor(value as Nitro.ListAnchor | undefined)
           listsToFlush.add(list)
         }
         return

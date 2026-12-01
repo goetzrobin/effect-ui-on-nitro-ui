@@ -206,6 +206,19 @@ export interface NGlassView extends NView {
   tintColor: number | undefined
 }
 
+/**
+ * The software keyboard, as the window's view controller reports it. Nitro
+ * UI's `ViewController.keyboardInset` and `Keyboard.dismiss`.
+ */
+export interface NKeyboard {
+  /** Points of the bottom safe area the docked keyboard covers. 0 when it is down. */
+  readonly inset: number
+  /** Called on every frame while the keyboard moves, and when it settles. */
+  onInsetChanged(listener: (inset: number) => void): ListenerSubscription
+  /** Hides the keyboard. */
+  dismiss(): void
+}
+
 /** The layout engine Nitro UI installs as the global `nitroLayout`. */
 export type LayoutAPI = typeof globalThis.nitroLayout
 
@@ -228,6 +241,10 @@ export interface Natives {
   createLongPress(): NLongPressGestureRecognizer
   createPan(): NPanGestureRecognizer
   readonly layout: LayoutAPI
+  /** Undefined when the natives were made without a view controller to ask. */
+  readonly keyboard?: NKeyboard | undefined
+  /** Opens a link in the app that handles it (Nitro UI's `Linking.openURL`). */
+  openURL(url: string): void
   now(): number
   requestAnimationFrame(callback: (time: number) => void): number
   cancelAnimationFrame(id: number): void
