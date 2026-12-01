@@ -64,6 +64,17 @@ describe('.motion(...)', () => {
     expect(calls).toEqual([{ event: 'motionEnd', payload: { ...transform({ x: 300 }), id: 'throw', finished: true } }])
   })
 
+  it('a view taken off screen mid-spring sends no motionEnd when the spring ends', () => {
+    const { phone, host, card, calls } = start()
+    host.setProp(card, 'motion', { to: { x: 0 } })
+    host.commit?.()
+    host.setProp(card, 'motion', { to: { x: 300 }, spring: SPRING, id: 'throw' })
+    host.remove(card)
+    host.commit?.()
+    phone.advance(1000)
+    expect(calls).toEqual([])
+  })
+
   it('without the Fluid module the view jumps, with what Nitro UI views can do', () => {
     const { phone, host, card, viewOf } = start({ fluid: false })
     host.setProp(card, 'motion', { to: { x: 10, y: 20, scale: 0.5, rotationZ: 12, rotationY: 90 } })

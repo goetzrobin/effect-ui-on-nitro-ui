@@ -325,6 +325,8 @@ export const makeHost = (natives: Natives, rootView: NView): NitroHostHandle => 
   const springFluid = (node: NitroNode, to: FluidTransform, spring: Nitro.Spring, velocity: FluidTransform, id: Nitro.Motion['id']) => {
     const view = node.view!
     fluid!.spring(view, to, fluidSpringOf(spring), velocity, finished => {
+      // Off screen for good: nobody is listening for it any more.
+      if (node.released) return
       fire(node, 'motionEnd', { ...fluid!.current(view), id, finished } satisfies Nitro.MotionEndPayload)
     })
   }
