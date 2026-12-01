@@ -25,7 +25,9 @@ import type {
   ListItemDescriptor,
   ListenerSubscription,
   NAnimator,
+  NCameraView,
   NContainerView,
+  NContextMenuAction,
   NGestureRecognizer,
   NGlassView,
   NLabel,
@@ -33,6 +35,8 @@ import type {
   NLongPressGestureRecognizer,
   NPanGestureRecognizer,
   NScrollView,
+  NSheet,
+  NSheetOptions,
   NTapGestureRecognizer,
   NTextInput,
   NView,
@@ -45,7 +49,24 @@ import type {
 import { GestureState } from '../nitro/types.ts'
 import { fakeLayout } from './FakeLayout.ts'
 
-export type FakeKind = 'View' | 'Label' | 'TextInput' | 'ScrollView' | 'ScrollViewContent' | 'ListView' | 'Cell' | 'GlassView'
+export type FakeKind =
+  | 'View'
+  | 'Label'
+  | 'TextInput'
+  | 'ScrollView'
+  | 'ScrollViewContent'
+  | 'ListView'
+  | 'Cell'
+  | 'GlassView'
+  | 'SheetView'
+  | 'CameraView'
+
+/** A photo the fake camera hands out. */
+export interface FakePhoto {
+  readonly uri: string
+  readonly width: number
+  readonly height: number
+}
 
 type Renderer = (cellId: number, container: NView, itemId: string, index: number) => void
 
@@ -57,7 +78,7 @@ const show = (value: unknown): string => {
   return JSON.stringify(value)
 }
 
-export class FakeView implements NContainerView, NLabel, NTextInput, NScrollView, NListView, NGlassView {
+export class FakeView implements NContainerView, NLabel, NTextInput, NScrollView, NListView, NGlassView, NCameraView {
   readonly layoutNodePtr: number
   readonly children: Array<FakeView> = []
   parent: FakeView | undefined
@@ -99,6 +120,16 @@ export class FakeView implements NContainerView, NLabel, NTextInput, NScrollView
   // Scroll view and list.
   showsVerticalScrollIndicator = true
   showsHorizontalScrollIndicator = true
+
+  // Context menu: what the long press would show, and where a pick goes.
+  menu: { readonly actions: ReadonlyArray<NContextMenuAction>; readonly onSelect: (id: string) => void } | undefined
+
+  // Camera.
+  position: 'front' | 'back' = 'back'
+  isAvailable = false
+
+  /** A size of its own, for a sheet's root view. Other views report the screen. */
+  frame: Frame | undefined
 
   // Glass.
   effect: 'regular' | 'clear' = 'regular'
@@ -177,7 +208,15 @@ export class FakeView implements NContainerView, NLabel, NTextInput, NScrollView
     this.note('setBoxShadows(...)')
   }
   getFrame(): Frame {
-    return this.phone.screen
+    return this.frame ?? this.phone.screen
+  }
+
+  takePhoto(): Promise<FakePhoto> {
+    this.note('takePhoto()')
+    const photo = this.phone.photos.shift()
+    if (!this.isAvailable) return Promise.reject(new Error('This device has no camera.'))
+    if (photo === undefined) return Promise.reject(new Error('The fake camera has no photo to give.'))
+    return Promise.resolve(photo)
   }
 
   private take(child: FakeView): void {
@@ -386,6 +425,77 @@ export class FakePan extends FakeGesture implements NPanGestureRecognizer {
   }
 }
 
+/**
+ * A sheet on the fake phone. `present` opens it at once and sizes its view
+ * to the opening height (`large` and `medium` are the screen and half of it).
+ * `swipeDown()` is the person closing it.
+ */
+export class FakeSheet implements NSheet {
+  state: 'closed' | 'open' = 'closed'
+  options: NSheetOptions | undefined
+  presents = 0
+  dismissals = 0
+  private onDismiss: (() => void) | undefined
+  private readonly sizeListeners = new Set<() => void>()
+
+  constructor(
+    private readonly phone: FakePhone,
+    readonly view: FakeView,
+  ) {}
+
+  present(options: NSheetOptions, onDismiss: () => void): void {
+    if (this.state === 'open') throw new Error('The sheet is already open.')
+    this.phone.log.push(`#${this.view.id} Sheet.present(${show(options)})`)
+    this.state = 'open'
+    this.presents++
+    this.options = options
+    this.onDismiss = onDismiss
+    const detent = options.detents[options.initialDetentIndex ?? 0]
+    this.resize(this.heightOf(detent))
+  }
+
+  update(options: NSheetOptions): void {
+    this.phone.log.push(`#${this.view.id} Sheet.update(${show(options)})`)
+    this.options = options
+  }
+
+  dismiss(animated: boolean): void {
+    this.phone.log.push(`#${this.view.id} Sheet.dismiss(${animated})`)
+    if (this.state === 'closed') return
+    this.state = 'closed'
+    this.dismissals++
+    this.onDismiss = undefined
+  }
+
+  addOnSizeChangedListener(listener: () => void): ListenerSubscription {
+    this.sizeListeners.add(listener)
+    return { remove: () => void this.sizeListeners.delete(listener) }
+  }
+
+  /** The person swipes the sheet away. */
+  swipeDown(): void {
+    if (this.state !== 'open') throw new Error('The sheet is not open.')
+    if (this.options?.dismissible === false) throw new Error('This sheet cannot be swiped away.')
+    this.state = 'closed'
+    const onDismiss = this.onDismiss
+    this.onDismiss = undefined
+    onDismiss?.()
+  }
+
+  /** The sheet's view changes height, as when the person drags it to another detent. */
+  resize(height: number): void {
+    this.view.frame = { x: 0, y: 0, width: this.phone.screen.width, height }
+    for (const listener of [...this.sizeListeners]) listener()
+  }
+
+  private heightOf(detent: NSheetOptions['detents'][number] | undefined): number {
+    const screen = this.phone.screen.height
+    if (detent === undefined || detent.kind === 'large') return screen
+    if (detent.kind === 'medium') return Math.round(screen / 2)
+    return Math.min(detent.height ?? 0, screen)
+  }
+}
+
 export interface FakePhone extends Natives {
   readonly log: Array<string>
   readonly screen: Frame
@@ -405,10 +515,20 @@ export interface FakePhone extends Natives {
   readonly pan: (view: FakeView, phase: 'began' | 'changed' | 'ended', at: Point, speed?: Point) => void
   /** Every recogniser made so far, live or disposed. */
   readonly recognizers: Array<FakeRecognizer>
+  /** Every sheet made so far, open or not. */
+  readonly sheets: Array<FakeSheet>
+  /** Photos `takePhoto()` hands out, first first. */
+  readonly photos: Array<FakePhoto>
+  /** The person long-presses the view and picks the action with this id. */
+  readonly chooseContextAction: (view: FakeView, id: string) => void
 }
 
 export type FakePhoneOptions = Readonly<{
   glass?: boolean
+  /** Whether `nitro-system` is in the app: sheets, context menus and the camera view. Default true. */
+  system?: boolean
+  /** Whether the camera view has a camera behind it. Default false, as on the simulator. */
+  camera?: boolean
   width?: number
   height?: number
   /** Milliseconds the clock moves on each `now()`, so timed work in a test takes time. Default 0. */
@@ -430,6 +550,8 @@ export const makeFakePhone = (options: FakePhoneOptions = {}): FakePhone => {
     screen: { x: 0, y: 0, width: options.width ?? 390, height: options.height ?? 844 },
     views,
     recognizers,
+    sheets: [] as Array<FakeSheet>,
+    photos: [] as Array<FakePhoto>,
     make: (kind: FakeKind): FakeView => {
       const view = new FakeView(phone as FakePhone, kind, ++ids)
       views.push(view)
@@ -465,6 +587,36 @@ export const makeFakePhone = (options: FakePhoneOptions = {}): FakePhone => {
     },
     createGlassView: () => (options.glass === false ? undefined : phone.make('GlassView')),
     glassSupported: options.glass !== false,
+    createSheet: () => {
+      if (options.system === false) return undefined
+      const sheet = new FakeSheet(phone, phone.make('SheetView'))
+      phone.sheets.push(sheet)
+      return sheet
+    },
+    attachContextMenu: (view: NView, actions: Array<NContextMenuAction>, onSelect: (id: string) => void) => {
+      if (options.system === false) return undefined
+      const target = view as FakeView
+      const menu = { actions: [...actions], onSelect }
+      phone.log.push(`#${target.id} contextMenu(${actions.map(each => each.id).join(', ')})`)
+      target.menu = menu
+      return {
+        remove: () => {
+          if (target.menu === menu) target.menu = undefined
+        },
+      }
+    },
+    createCameraView: () => {
+      if (options.system === false) return undefined
+      const view = phone.make('CameraView')
+      view.isAvailable = options.camera === true
+      return view
+    },
+    chooseContextAction: (view: FakeView, id: string) => {
+      const menu = view.menu
+      if (menu === undefined) throw new Error(`#${view.id} has no context menu`)
+      if (!menu.actions.some(each => each.id === id)) throw new Error(`#${view.id}'s menu has no action ${id}`)
+      menu.onSelect(id)
+    },
     createTap: () => gesture(new FakeTap()),
     createLongPress: () => gesture(new FakeLongPress()),
     createPan: () => gesture(new FakePan()),

@@ -9,13 +9,21 @@
  * React entry, so they are made here with `NitroModules.getHybridClass`,
  * the call Nitro UI's generated code makes (`nitrogen/generated/shared/
  * javascript/ListView.cjs` and the others). Liquid Glass comes from
- * `nitro-ui-glass` the same way, when the app has it.
+ * `nitro-ui-glass` the same way, when the app has it, and sheets, context
+ * menus and the camera view from `nitro-system`.
+ *
+ * A sheet is a Nitro UI `ViewController`: the host draws into its view, and
+ * nitro-system's `SheetPresenter` presents it with UIKit's sheet. So the
+ * sheet's content is part of the app's one Effect UI tree.
  */
 import { NitroModules } from 'nitro-core'
-import { Application, Label, ScrollView, ScrollViewContent } from 'nitro-ui-renderer/hybrids'
+import { Application, Label, ScrollView, ScrollViewContent, ViewController } from 'nitro-ui-renderer/hybrids'
 
 import type {
+  ListenerSubscription,
+  NCameraView,
   NContainerView,
+  NContextMenuAction,
   NGlassView,
   NLabel,
   NListView,
@@ -23,6 +31,8 @@ import type {
   NPanGestureRecognizer,
   NScrollView,
   NScrollViewContent,
+  NSheet,
+  NSheetOptions,
   NTapGestureRecognizer,
   NTextInput,
   Natives,
@@ -36,6 +46,30 @@ const hybridClass = <T, Args extends Array<unknown> = []>(name: string): Constru
 const optionalClass = <T>(name: string): Constructor<T> | undefined =>
   NitroModules.hasHybridClass(name) ? hybridClass<T>(name) : undefined
 
+/** nitro-system's SheetPresenter, from `nitro-system/src/specs/SheetPresenter.nitro.ts`. */
+interface NSheetPresenter {
+  present(controller: ViewController, options: NSheetOptions, onDismiss: () => void): void
+  update(controller: ViewController, options: NSheetOptions): void
+  dismiss(controller: ViewController, animated: boolean): void
+}
+
+/** nitro-system's ContextMenu, from `nitro-system/src/specs/ContextMenu.nitro.ts`. */
+interface NContextMenu {
+  attach(view: unknown, actions: Array<NContextMenuAction>, onSelect: (id: string) => void): ListenerSubscription
+}
+
+const makeSheet = (presenter: NSheetPresenter): NSheet => {
+  const controller = new ViewController()
+  controller.view.setBackgroundColor(0xffffffff)
+  return {
+    view: controller.view as unknown as NContainerView,
+    present: (options, onDismiss) => presenter.present(controller, options, onDismiss),
+    update: options => presenter.update(controller, options),
+    dismiss: animated => presenter.dismiss(controller, animated),
+    addOnSizeChangedListener: listener => controller.addOnSizeChangedListener(() => listener()),
+  }
+}
+
 export const makeNatives = (): Natives => {
   const ListView = hybridClass<NListView, [(apply: () => void) => void]>('renderer.ListView')
   const Tap = hybridClass<NTapGestureRecognizer>('renderer.TapGestureRecognizer')
@@ -43,6 +77,12 @@ export const makeNatives = (): Natives => {
   const Pan = hybridClass<NPanGestureRecognizer>('renderer.PanGestureRecognizer')
   const Glass = optionalClass<NGlassView>('glass.NativeLiquidGlassView')
   const LiquidGlass = optionalClass<object>('glass.LiquidGlass') as unknown as { readonly isSupported: boolean } | undefined
+  const SheetPresenter = optionalClass<NSheetPresenter>('system.SheetPresenter')
+  const ContextMenu = optionalClass<NContextMenu>('system.ContextMenu')
+  const CameraView = optionalClass<NCameraView>('system.CameraView')
+  // One of each is enough; made on first use.
+  let presenter: NSheetPresenter | undefined
+  let menus: NContextMenu | undefined
   return {
     createView: () => Application.createView() as unknown as NContainerView,
     createLabel: () => new Label() as unknown as NLabel,
@@ -52,6 +92,17 @@ export const makeNatives = (): Natives => {
     createListView: queue => new ListView(queue),
     createGlassView: () => (Glass === undefined ? undefined : new Glass()),
     glassSupported: LiquidGlass?.isSupported ?? false,
+    createSheet: () => {
+      if (SheetPresenter === undefined) return undefined
+      presenter ??= new SheetPresenter()
+      return makeSheet(presenter)
+    },
+    attachContextMenu: (view, actions, onSelect) => {
+      if (ContextMenu === undefined) return undefined
+      menus ??= new ContextMenu()
+      return menus.attach(view, actions, onSelect)
+    },
+    createCameraView: () => (CameraView === undefined ? undefined : new CameraView()),
     createTap: () => new Tap(),
     createLongPress: () => new LongPress(),
     createPan: () => new Pan(),

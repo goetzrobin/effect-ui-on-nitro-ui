@@ -6,7 +6,7 @@
 import type * as Renderer from '@effect/ui/Renderer'
 import type * as View from '@effect/ui/View'
 
-import type { ListenerSubscription, NAnimator, NGestureRecognizer, NView, Point3D } from '../nitro/types.ts'
+import type { ListenerSubscription, NAnimator, NGestureRecognizer, NSheet, NView, Point3D } from '../nitro/types.ts'
 
 export type NodeKind =
   /** A native view. */
@@ -40,6 +40,15 @@ export class NitroNode {
   motion: { readonly animator: NAnimator; readonly until: number } | undefined = undefined
   /** With `.drag(...)`: the view's translation when the finger came down. */
   dragFrom: Point3D | undefined = undefined
+  /** For `sheet`: the phone's sheet. Its view is the root of its own layout tree. */
+  sheet: NSheet | undefined = undefined
+  /** For `sheet`: presented and not yet closed. */
+  isSheetOpen = false
+  /** For `sheet`: the options last sent, as JSON, so an unchanged draw sends nothing. */
+  sheetOptions: string | undefined = undefined
+  /** With `.contextMenu(...)`: the menu on the view, and its actions as JSON. */
+  menu: ListenerSubscription | undefined = undefined
+  menuActions: string | undefined = undefined
 
   constructor(
     readonly kind: NodeKind,
