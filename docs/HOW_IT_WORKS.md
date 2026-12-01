@@ -56,6 +56,17 @@ React host config (`NitroRendererHostConfig.ts`) does, without React:
   still JavaScript on each step, as Nitro UI has no drag that stays on the
   native side, but it is the least work a step can be.
 
+- `longPress` uses UIKit's long press of half a second and fires once.
+  A view that also listens for `pressIn` has a long press with no delay
+  too, which takes the touch first; see `docs/CHAT.md`.
+- A list's `anchor` (`{ id, alignment, turn }`) is Nitro UI's
+  `setAnchorItemId`, sent after the snapshot that holds the row, and again
+  only when it changes. The phone drops it when the list is dragged; a
+  new `turn` sets it again.
+- `natives.keyboard` reads the keyboard inset from the window's view
+  controller and listens for its changes; `natives.openURL` opens a link
+  through Nitro UI's `Linking`.
+
 `natives.ts` makes the real views. Views come from
 `nitro-ui-renderer/hybrids`; the list, the recognisers and Liquid Glass are
 made with `NitroModules.getHybridClass`, the call Nitro UI's generated code
