@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "postinstall": "nitro-ui prepare",
-    "native": "bun scripts/init-native.ts && nitro-ui prepare",
+    "native": "bun scripts/init-native.ts && bun scripts/usage-strings.ts && nitro-ui prepare",
     "start": "nitro-ui start",
     "ios": "nitro-ui ios",
     "android": "nitro-ui android",
