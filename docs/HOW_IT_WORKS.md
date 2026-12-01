@@ -132,7 +132,7 @@ Swift one does not.
 
 ## What each screen should show
 
-The menu lists seven screens. Back, top left, returns to it.
+The menu lists eight screens. Back, top left, returns to it.
 
 - **Counter.** A large number and Minus, Reset and Plus. Each press changes
   the number at once.
@@ -204,6 +204,14 @@ The menu lists seven screens. Back, top left, returns to it.
   down. On iOS 26 and later it is Liquid Glass and the line below says
   `Liquid Glass is on.`; elsewhere it is a plain view and says so. The
   button switches between regular and clear glass.
+- **Chat.** A conversation in the native list and a glass composer over
+  the keyboard. Send a question: it shows at once, three dots fade in
+  turn, then the reply streams in word by word as markdown (a heading,
+  bold, a numbered list with a nested list, a quote, inline code, a
+  link). Send turns into Stop while it comes; Stop ends the reply and the
+  line under it says `Stopped.` Scroll up while a reply streams: the list
+  stays put and Latest appears. Hold a message for half a second: it gets
+  a border. The details are in [CHAT.md](CHAT.md).
 
 ## Tests
 
@@ -217,9 +225,10 @@ bun run test        # both packages, from the repository root
 bun run typecheck
 ```
 
-58 tests in `packages/effect-ui-nitro`: the host's operations, components on the fake phone, the list,
-FrameBudget, and every playground screen (Search runs on the note index's
-fake). The tests were written before the code, or checked by putting a
+125 tests in `packages/effect-ui-nitro`: the host's operations,
+components on the fake phone, the list, FrameBudget, every playground
+screen (Search runs on the note index's fake), and the Chat screen's
+markdown parser and RPC. The tests were written before the code, or checked by putting a
 defect in the code on purpose and watching them go red.
 
 In the app, `bun run bundle` builds the iOS bundle on Linux and

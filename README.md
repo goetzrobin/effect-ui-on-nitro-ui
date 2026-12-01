@@ -50,7 +50,7 @@ of running on the main thread.
 ## The layers
 
 ```
-app/                        the playground app: seven screens written in Effect UI
+app/                        the playground app: eight screens written in Effect UI
   │
 packages/effect-ui-nitro    the host: Effect UI's calls turned into UIKit calls
   ├── NitroHost.ts            create, insert, remove, set props, touch, layout
@@ -310,7 +310,7 @@ it is, still has to be measured on a Mac. See
 
 ## Try it
 
-### The seven screens
+### The eight screens
 
 The menu lists them. Back, top left, returns to the menu.
 
@@ -323,6 +323,7 @@ The menu lists them. Back, top left, returns to the menu.
 | Frame budget | Build in each mode and watch the dot. On a fast Mac use 50,000 Heavy. |
 | Search | Pick 200,000 notes, then Type for me in each mode. Watch the dot and the longest stall. |
 | Glass | Drag the panel over the stripes. Liquid Glass on iOS 26 and later. |
+| Chat | Send a question. The reply streams in word by word as markdown. Press Stop mid reply; scroll up while it streams and press Latest. See [docs/CHAT.md](docs/CHAT.md). |
 
 The exact text each screen shows is in
 [docs/HOW_IT_WORKS.md](docs/HOW_IT_WORKS.md#what-each-screen-should-show).
