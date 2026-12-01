@@ -1,0 +1,12 @@
+{
+  "name": "effect-ui-on-nitro-ui",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "packages/*"
+  ],
+  "scripts": {
+    "test": "bun run --filter effect-ui-nitro --filter nitro-note-index test",
+    "typecheck": "bun run --filter '*' typecheck"
+  }
+}

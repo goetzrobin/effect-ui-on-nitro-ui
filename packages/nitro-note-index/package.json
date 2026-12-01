@@ -1,0 +1,50 @@
+{
+  "name": "nitro-note-index",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "A Nitro module that searches notes off the main thread, with an Effect service on top.",
+  "module": "src/index.ts",
+  "types": "src/index.ts",
+  "imports": {
+    "#nitro/*": "./nitrogen/generated/shared/javascript/*.cjs"
+  },
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "default": "./src/index.ts"
+    },
+    "./reference": "./src/reference.ts",
+    "./main-thread": "./src/mainThread.ts",
+    "./generate": "./src/generate.ts",
+    "./testing": "./src/testing/index.ts",
+    "./effect": "./src/effect/index.ts",
+    "./effect/live": "./src/effect/live.ts",
+    "./package.json": "./package.json"
+  },
+  "scripts": {
+    "specs": "nitrogen",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "fixture": "node --experimental-strip-types scripts/write-fixture.ts",
+    "timings": "node --experimental-strip-types scripts/timings.ts"
+  },
+  "dependencies": {
+    "nitro-core": "1.0.0-alpha.nightly.137.gd4793c40b8b8"
+  },
+  "peerDependencies": {
+    "effect": "^4.1.6"
+  },
+  "peerDependenciesMeta": {
+    "effect": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.7",
+    "effect": "4.1.6",
+    "nitrogen": "1.0.0-alpha.nightly.137.gd4793c40b8b8",
+    "typescript": "~6.0.3",
+    "vitest": "^5.1.0"
+  }
+}

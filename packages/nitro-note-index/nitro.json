@@ -1,0 +1,13 @@
+{
+  "$schema": "https://nitro.margelo.com/nitro.schema.json",
+  "environment": "bare",
+  "cxxNamespace": ["noteindex"],
+  "apple": {
+    "moduleName": "NitroNoteIndex"
+  },
+  "android": {
+    "namespace": ["noteindex"],
+    "cxxLibName": "NitroNoteIndex"
+  },
+  "ignorePaths": ["**/node_modules", "**/.build", "**/.swiftpm", "**/test", "**/tests"]
+}

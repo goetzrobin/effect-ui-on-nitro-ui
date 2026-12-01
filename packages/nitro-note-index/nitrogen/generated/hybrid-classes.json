@@ -1,0 +1,19 @@
+{
+  "version": 2,
+  "classes": {
+    "NoteIndex": {
+      "android": {
+        "implementation": {
+          "className": "HybridNoteIndex"
+        },
+        "language": "kotlin"
+      },
+      "apple": {
+        "implementation": {
+          "className": "HybridNoteIndex"
+        },
+        "language": "swift"
+      }
+    }
+  }
+}

@@ -1,0 +1,3 @@
+package dalvik.annotation.optimization
+annotation class FastNative
+annotation class CriticalNative

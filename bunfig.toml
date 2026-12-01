@@ -1,0 +1,4 @@
+[install]
+# Each package sees only its own dependencies, under its own node_modules.
+# app.json finds Liquid Glass at app/node_modules/nitro-ui-glass.
+linker = "isolated"

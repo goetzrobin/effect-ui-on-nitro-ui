@@ -1,0 +1,109 @@
+/**
+ * The playground: a menu of screens, each a question about the host.
+ *
+ * There is no navigation library here: the Model says which screen is open,
+ * and Back goes to the menu. Leaving a screen unmounts it, which stops its
+ * Subscriptions (a running frame budget build, the frame meter, search
+ * results).
+ */
+import { UiSchema } from '@effect/ui'
+import { Schema } from 'effect'
+
+import * as Nitro from '../src/Nitro.ts'
+import { Counter } from './counter.ts'
+import { FrameBudgetScreen } from './frameBudget.ts'
+import { Glass } from './glass.ts'
+import * as Look from './look.ts'
+import { NativeList } from './nativeList.ts'
+import { Search } from './search.ts'
+import { Touch } from './touch.ts'
+import { Typing } from './typing.ts'
+
+export const screens = [
+  { screen: 'Counter', title: 'Counter', what: 'A number and three buttons.' },
+  { screen: 'Typing', title: 'Typing', what: 'A text field the Model follows.' },
+  { screen: 'NativeList', title: 'Native list', what: 'A feed of 2,000 posts; each cell is its own small tree.' },
+  { screen: 'Touch', title: 'Touch', what: 'Press in and out, and a drag.' },
+  { screen: 'FrameBudget', title: 'Frame budget', what: 'Big work split across frames, three ways.' },
+  { screen: 'Search', title: 'Search', what: 'Notes searched off the main thread, or on it.' },
+  { screen: 'Glass', title: 'Glass', what: 'Liquid Glass on iOS 26 and later.' },
+] as const
+
+const Screen = Schema.Literals(['Menu', ...screens.map(each => each.screen)])
+type Screen = typeof Screen.Type
+
+export const AppMessage = UiSchema.TaggedEnum({
+  Opened: { screen: Screen },
+  PressedBack: {},
+})
+
+export const AppProps = Schema.Struct({
+  glassSupported: Schema.Boolean,
+  /** Space at the top for the status bar. The playground does not read the phone's safe area. */
+  topInset: Schema.Number,
+})
+
+const titleOf = (screen: Screen): string => screens.find(each => each.screen === screen)?.title ?? 'Effect UI on Nitro'
+
+export const App = Nitro.component({
+  name: 'App',
+  props: AppProps,
+  model: Schema.Struct({ screen: Screen }),
+  message: AppMessage,
+}).make({
+  init: () => ({ screen: 'Menu' as Screen }),
+  update: {
+    Opened: ($, { screen }) => $.evolve({ screen }),
+    PressedBack: $ => $.evolve({ screen: 'Menu' }),
+  },
+  view: (h, model) => {
+    const content = () => {
+      switch (model.screen) {
+        case 'Menu':
+          return h.scrollView.testId('menu').children(
+            ...screens.map(each =>
+              h.pressable
+                .testId(`menu-${each.screen}`)
+                .layout({ paddingVertical: 14, paddingHorizontal: 16, gap: 2 })
+                .pressedStyle({ background: Look.WASH })
+                .on('press', AppMessage.Opened({ screen: each.screen }))
+                .children(
+                  h.text.style({ ...Look.label, fontWeight: 'medium' }).children(each.title),
+                  h.text.style(Look.small).children(each.what),
+                ),
+            ),
+          )
+        case 'Counter':
+          return Counter(h, {})
+        case 'Typing':
+          return Typing(h, {})
+        case 'NativeList':
+          return NativeList(h, {})
+        case 'Touch':
+          return Touch(h, {})
+        case 'FrameBudget':
+          return FrameBudgetScreen(h, {})
+        case 'Search':
+          return Search(h, {})
+        case 'Glass':
+          return Glass(h, { props: { isSupported: h.props.glassSupported } })
+      }
+    }
+    return h.view.layout({ flex: 1, paddingTop: h.props.topInset }).style({ background: Look.PAPER }).children(
+      h.view
+        .layout({ height: 52, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, gap: 12 })
+        .children(
+          model.screen !== 'Menu' &&
+            h.pressable
+              .testId('back')
+              .layout({ paddingVertical: 6 })
+              .pressedStyle({ opacity: 0.5 })
+              .on('press', AppMessage.PressedBack())
+              .children(h.text.style({ ...Look.label, color: Look.DIM }).children('Back')),
+          h.text.testId('title').style({ fontSize: 20, fontWeight: 'semibold', color: Look.INK }).children(titleOf(model.screen)),
+        ),
+      Look.rule(h),
+      h.view.layout({ flex: 1 }).children(content()),
+    )
+  },
+})

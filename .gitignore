@@ -1,0 +1,16 @@
+node_modules/
+.DS_Store
+*.log
+*.tsbuildinfo
+
+# Nitro UI's build output and prepared native sources.
+.nitro/
+
+# Swift package builds (packages/nitro-note-index/tests/swift).
+.build/
+.swiftpm/
+
+# app/ios and app/android are made by `bun run native` from Nitro UI's templates.
+app/ios/
+app/android/
+**/xcuserdata/

@@ -1,0 +1,423 @@
+/**
+ * The Nitro UI element vocabulary for Effect UI: `h.view`, `h.text`,
+ * `h.pressable`, `h.scrollView`, `h.textInput`, `h.list` and `h.glass`.
+ *
+ *   const Counter = Nitro.component({ name: 'Counter', model, message }).make({
+ *     init: () => ({ count: 0 }),
+ *     update: { PressedAdd: $ => $.evolve({ count: n => n + 1 }) },
+ *     view: (h, model) =>
+ *       h.view.layout({ padding: 16 }).children(
+ *         h.text(String(model.count)),
+ *         h.pressable.on('press', Message.PressedAdd()).children(h.text('Add')),
+ *       ),
+ *   })
+ *
+ * Nitro UI keeps layout and look apart, and so does this: `.layout(...)`
+ * takes flexbox props (`padding`, `flexDirection`, `gap`, ...) and
+ * `.style(...)` takes how the view looks (`background`, `cornerRadius`,
+ * `opacity`, ...). A text's `.style(...)` also takes `color`, `fontSize`,
+ * `fontWeight`, `lineHeight` and `textAlign`.
+ *
+ * Words must sit inside `h.text(...)`. One `text` is one native label: a
+ * `text` inside a `text` adds its words but not its own style.
+ */
+import * as Component from '@effect/ui/Component'
+import type * as Mount from '@effect/ui/Mount'
+import * as Renderer from '@effect/ui/Renderer'
+import * as View from '@effect/ui/View'
+import * as Context from 'effect/Context'
+
+import type { ColorValue } from './color.ts'
+import type { FontWeight, Natives, NView, TextAlignment } from './nitro/types.ts'
+import type { LayoutStyleProps } from './vendor/nitro-ui/LayoutStyleProps.ts'
+import type { StyleProps } from './vendor/nitro-ui/StyleProps.ts'
+import type { NitroNode } from './internal/node.ts'
+
+export type { NitroNode }
+
+/** The node behind an element. A Mount and a ref get one. */
+export type Node = NitroNode
+
+export type Layout = LayoutStyleProps
+
+/** A spring, as UIKit's `UIViewPropertyAnimator(duration:dampingRatio:)` takes it. */
+export interface Spring {
+  /** Seconds. */
+  readonly duration: number
+  /** 1 settles with no bounce; nearer 0 bounces more. */
+  readonly damping: number
+}
+
+export const DEFAULT_SPRING: Spring = { duration: 0.5, damping: 0.8 }
+
+export interface Look extends StyleProps {
+  /**
+   * When set, a change to `translateX`, `translateY` or `translateZ` moves
+   * the view there as this spring, on the phone. When not set, it jumps.
+   * Leave it off while a finger drags the view, so it keeps up with the
+   * finger, and set it for the move back.
+   */
+  readonly translationSpring?: Spring | undefined
+}
+
+export interface TextLook extends Omit<Look, 'background' | 'boxShadow'> {
+  readonly background?: ColorValue | undefined
+  readonly color?: ColorValue | undefined
+  readonly fontSize?: number | undefined
+  readonly fontWeight?: FontWeight | undefined
+  readonly lineHeight?: number | undefined
+  readonly textAlign?: TextAlignment | undefined
+}
+
+/** Props every view takes. */
+export interface ViewProps {
+  /** A name tests can find the view by. Not sent to the phone. */
+  readonly testID?: string | undefined
+  readonly isUserInteractionEnabled?: boolean | undefined
+}
+
+export interface TextProps extends ViewProps {
+  /** 0 for as many lines as it needs. */
+  readonly numberOfLines?: number | undefined
+  readonly ellipsizeMode?: 'tail' | 'clip' | undefined
+}
+
+export interface TextInputProps extends ViewProps {
+  readonly placeholder?: string | undefined
+  /** Set when the field is made, and kept. */
+  readonly multiline?: boolean | undefined
+}
+
+export interface ScrollViewProps extends ViewProps {
+  readonly showsVerticalScrollIndicator?: boolean | undefined
+  /** Layout for the content view the scroll view scrolls. */
+  readonly contentLayout?: LayoutStyleProps | undefined
+}
+
+export interface GlassProps extends ViewProps {
+  readonly glassEffect?: 'regular' | 'clear' | undefined
+  readonly interactive?: boolean | undefined
+  readonly tint?: ColorValue | undefined
+}
+
+/**
+ * What a native list shows. Each row is its own small Effect UI tree, made
+ * from `row` with `{ item, index }` as props. The phone reuses row views as
+ * the list scrolls, and the host gives a reused row new props.
+ *
+ * A row's events (`$.emit(...)`) reach the list's `rowEvent` handler.
+ */
+export interface Rows<Item = any> {
+  readonly items: ReadonlyArray<Item>
+  /** A stable key per item. */
+  readonly key: (item: Item) => string
+  readonly row: Component.Any
+  /** Row height in points, if all rows are one height. Helps the phone guess the scroll size. */
+  readonly estimatedHeight?: number | undefined
+  /**
+   * Each row's height in points, when JavaScript knows it. The phone then
+   * sizes the cell to it instead of measuring the row's content. Leave it
+   * out and each cell is as tall as its content's layout.
+   */
+  readonly height?: ((item: Item) => number) | undefined
+}
+
+export interface ListProps extends ViewProps {
+  readonly rows?: Rows | undefined
+}
+
+/** What each tag's `.style(...)` and `.set(...)` take. */
+export interface TagOptions {
+  readonly view: { readonly style: Look; readonly props: ViewProps }
+  readonly pressable: { readonly style: Look; readonly props: ViewProps }
+  readonly scrollView: { readonly style: Look; readonly props: ScrollViewProps }
+  readonly glass: { readonly style: Look; readonly props: GlassProps }
+  readonly text: { readonly style: TextLook; readonly props: TextProps }
+  readonly textInput: { readonly style: Look; readonly props: TextInputProps }
+  readonly list: { readonly style: Look; readonly props: ListProps }
+}
+
+// EVENTS
+
+/** A press has no position: Nitro UI's tap recogniser does not report one. */
+export type PressPayload = {}
+
+export interface PanPayload {
+  readonly state: 'began' | 'changed' | 'ended' | 'cancelled'
+  /** Points moved since the pan began, in the window. */
+  readonly translationX: number
+  readonly translationY: number
+  /** Points per second. */
+  readonly velocityX: number
+  readonly velocityY: number
+}
+
+/** Where a dragged view was let go. See `.drag(...)`. */
+export interface DragEndPayload {
+  /** The view's translation when the finger lifted, before any spring back. */
+  readonly translationX: number
+  readonly translationY: number
+  /** Points per second as the finger lifted. */
+  readonly velocityX: number
+  readonly velocityY: number
+}
+
+export interface DragOptions {
+  /** Spring back to the style's translation (0, 0 unless set) when the finger lifts. `true` uses `DEFAULT_SPRING`. */
+  readonly springBack?: boolean | Spring | undefined
+}
+
+export interface TextPayload {
+  readonly text: string
+}
+
+export interface Events {
+  /** A finger came down on the view and lifted there. */
+  readonly press: PressPayload
+  /** A finger came down on the view. */
+  readonly pressIn: PressPayload
+  /** That finger lifted, or slid away. */
+  readonly pressOut: PressPayload
+  /** A finger is dragging on the view. Not sent for a view with `.drag(...)`. */
+  readonly pan: PanPayload
+  /** A finger let go of a view with `.drag(...)`. */
+  readonly dragEnd: DragEndPayload
+}
+
+export interface TextInputEvents {
+  readonly changeText: TextPayload
+}
+
+export interface ListEvents {
+  /** A row emitted an event. */
+  readonly rowEvent: unknown
+}
+
+export type EventsOf<K extends string> = K extends 'textInput' ? TextInputEvents : K extends 'list' ? ListEvents : Events
+
+// THE HOST SERVICE
+
+/** Counters a screen can show: views made, messages dispatched, layout passes. */
+export type HostStats = {
+  created: number
+  released: number
+  dispatched: number
+  commits: number
+  layouts: number
+  cellRenders: number
+}
+
+/**
+ * The Nitro host's marker, and what Commands and Mounts can do with a node.
+ * Provided by `NitroHost.mount`.
+ */
+export class Host extends Context.Service<
+  Host,
+  {
+    readonly natives: Natives
+    /** The native view behind an element, or undefined for text. */
+    readonly viewOf: (node: Node) => NView | undefined
+    readonly focus: (node: Node) => void
+    readonly blur: (node: Node) => void
+    readonly stats: Readonly<HostStats>
+  }
+>()('effect-ui-nitro/Nitro/Host') {}
+
+declare module '@effect/ui/Command' {
+  interface FrameworkServices {
+    readonly NitroHost: Host
+  }
+}
+
+// BUILDERS
+
+/** Prop names the host reads that are not in a tag's `props`. */
+export const PRESSED_STYLE = 'pressedStyle'
+export const LAYOUT = 'layout'
+export const DRAG = 'drag'
+
+type AnyOptions = { readonly style: object; readonly props: object }
+
+const mergeProps = <B extends View.ElementBuilder<any, any, any, any>>(
+  builder: B,
+  options: Readonly<Record<string, unknown>>,
+): B => {
+  let next: Record<string, unknown> | undefined
+  for (const key in options) {
+    if (!Object.hasOwn(options, key)) continue
+    const value = options[key]
+    next ??= { ...builder.elementProps }
+    if (value === undefined) delete next[key]
+    else next[key] = value
+  }
+  return next === undefined ? builder : View.withFields(builder, { elementProps: next })
+}
+
+/** An element that takes no children: `textInput`, `list`. */
+export class VoidElement<
+  out Msg,
+  out R = never,
+  in out E = Record<string, unknown>,
+  out Tag extends string = string,
+  in O extends AnyOptions = AnyOptions,
+> extends View.ElementBuilder<Msg, R, E, Node, Tag> {
+  override onMount<R2>(mount: Mount.Issued<Msg | Component.Noop, R2, Node, never>): VoidElement<Msg, R | R2, E, Tag, O>
+  override onMount(mount: Mount.Issued<Msg | Component.Noop | View.MountHint, any, Node, never>): never
+  override onMount(mount: View.Mount<Msg>): any {
+    return (super.onMount as any)(mount)
+  }
+
+  /** How the view looks. A later call adds to an earlier one. */
+  style(style: O['style']): this {
+    return this.prop('style', { ...(this.elementProps['style'] as object | undefined), ...style })
+  }
+
+  /** Flexbox layout: size, padding, margin, gap, direction. A later call adds to an earlier one. */
+  layout(layout: LayoutStyleProps): this {
+    return this.prop(LAYOUT, { ...(this.elementProps[LAYOUT] as object | undefined), ...layout })
+  }
+
+  /** Looks laid over `style` while a finger is down. For a view that listens for a press. No Message is sent. */
+  pressedStyle(style: O['style']): this {
+    return this.prop(PRESSED_STYLE, style)
+  }
+
+  /** Native props. `undefined` takes one away. */
+  set(props: O['props']): this {
+    return mergeProps(this, props as Readonly<Record<string, unknown>>)
+  }
+
+  /** A name tests can find the view by. */
+  testId(id: string): this {
+    return this.prop('testID', id)
+  }
+
+  /** A text field's text, from the Model. The phone owns it while the user types. */
+  value(this: VoidElement<Msg, R, E, 'textInput', O>, text: string): this {
+    return this.prop('value', text) as any
+  }
+
+  /** The grey hint in an empty text field. */
+  placeholder(this: VoidElement<Msg, R, E, 'textInput', O>, text: string): this {
+    return this.prop('placeholder', text) as any
+  }
+
+  /** What a native list shows. See `Rows`. */
+  rows<Item>(this: VoidElement<Msg, R, E, 'list', O>, rows: Rows<Item>): this {
+    return this.prop('rows', rows) as any
+  }
+}
+
+/** Content a box may hold: elements and child components, never bare text. */
+export type NoTextContent<Msg, R = never> =
+  | View.Element<Msg, R>
+  | View.Child<Msg, R>
+  | View.Outlet
+  | View.ElementBuilder<Msg, R, any, any>
+
+export type NoTextChildren<Msg, R = never> = ReadonlyArray<NoTextContent<Msg, R> | false | null | undefined>
+
+export type NoTextInput<Msg, R = never> = NoTextContent<Msg, R> | false | null | undefined | NoTextChildren<Msg, R>
+
+/** A box: `view`, `pressable`, `scrollView`, `glass`. Refuses bare text. */
+export class LayoutElement<
+  out Msg,
+  out R = never,
+  in out E = Record<string, unknown>,
+  out Tag extends string = string,
+  in O extends AnyOptions = AnyOptions,
+> extends VoidElement<Msg, R, E, Tag, O> {
+  override onMount<R2>(mount: Mount.Issued<Msg | Component.Noop, R2, Node, never>): LayoutElement<Msg, R | R2, E, Tag, O>
+  override onMount(mount: Mount.Issued<Msg | Component.Noop | View.MountHint, any, Node, never>): never
+  override onMount(mount: View.Mount<Msg>): any {
+    return (super.onMount as any)(mount)
+  }
+
+  /**
+   * The host moves the view with the finger itself: each pan step is one
+   * `setTranslation` call, with no Message and no draw. JavaScript still
+   * runs on each step, since Nitro UI has no drag that stays on the native
+   * side, but that is all it does. One `dragEnd` event comes when the
+   * finger lifts. The view sends no `pan` events while this is set.
+   */
+  drag(options: DragOptions = {}): this {
+    return this.prop(DRAG, options)
+  }
+
+  children<const C extends ReadonlyArray<NoTextInput<Msg, any>>>(
+    ...inputs: C
+  ): LayoutElement<Msg, R | View.Requirements<C[number]>, E, Tag, O> {
+    return View.withNoTextContent(this, inputs as ReadonlyArray<View.Input<Msg, any>>, vocabulary) as any
+  }
+}
+
+/** Text: words and other `text` elements. */
+export class TextElement<
+  out Msg,
+  out R = never,
+  in out E = Record<string, unknown>,
+  out Tag extends string = string,
+  in O extends AnyOptions = AnyOptions,
+> extends VoidElement<Msg, R, E, Tag, O> {
+  override onMount<R2>(mount: Mount.Issued<Msg | Component.Noop, R2, Node, never>): TextElement<Msg, R | R2, E, Tag, O>
+  override onMount(mount: Mount.Issued<Msg | Component.Noop | View.MountHint, any, Node, never>): never
+  override onMount(mount: View.Mount<Msg>): any {
+    return (super.onMount as any)(mount)
+  }
+
+  children<const C extends ReadonlyArray<View.Input<Msg, any>>>(
+    ...inputs: C
+  ): TextElement<Msg, R | View.Requirements<C[number]>, E, Tag, O> {
+    return View.withContent(this, inputs) as any
+  }
+}
+
+// THE VOCABULARY
+
+export const layoutTags = ['view', 'pressable', 'scrollView', 'glass'] as const
+export const textParents = ['text'] as const
+export const voidTags = ['textInput', 'list'] as const
+
+export type LayoutTag = (typeof layoutTags)[number]
+export type TextParentTag = (typeof textParents)[number]
+export type VoidTag = (typeof voidTags)[number]
+export type TagName = LayoutTag | TextParentTag | VoidTag
+
+export type Tags<Msg> = {
+  readonly [K in LayoutTag]: View.Shorthand<LayoutElement<Msg, never, EventsOf<K>, K, TagOptions[K]>>
+} & {
+  readonly [K in TextParentTag]: View.Shorthand<TextElement<Msg, never, EventsOf<K>, K, TagOptions[K]>>
+} & {
+  readonly [K in VoidTag]: VoidElement<Msg, never, EventsOf<K>, K, TagOptions[K]>
+}
+
+export interface Elements extends View.Elements {
+  readonly Tags: Tags<this['Msg']>
+  readonly Host: Host
+}
+
+/** `h` for a view function that is not a component: `(h: Nitro.H<Msg>) => ...`. */
+export type H<Msg> = View.WithTags<Msg, unknown, Elements>
+
+export const Elements: Elements | undefined = undefined
+
+/** The vocabulary's name, which the host lists in `elements`. */
+export const name = 'nitro'
+
+const makeTags = (): Readonly<Record<string, VoidElement<any, any, any, any, any>>> => {
+  const out: Record<string, VoidElement<any, any, any, any, any>> = {}
+  for (const tag of layoutTags) out[tag] = View.shorthand(new LayoutElement(tag))
+  for (const tag of textParents) out[tag] = View.shorthand(new TextElement(tag))
+  for (const tag of voidTags) out[tag] = new VoidElement(tag)
+  return out
+}
+
+export const tags: Readonly<Record<string, VoidElement<any, any, any, any, any>>> = makeTags()
+
+export const vocabulary: View.Vocabulary<Elements> = { name, tags, textParents }
+
+/** Defines a component that draws Nitro UI views. */
+export const component: Component.Define<Elements> = Component.withElements(vocabulary)
+
+/** Declares a ref to an element. */
+export const ref = (refName: string): Renderer.Ref<Node> => Renderer.ref<Node>(refName)
