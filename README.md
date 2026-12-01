@@ -50,7 +50,7 @@ of running on the main thread.
 ## The layers
 
 ```
-app/                        the playground app: seven screens written in Effect UI
+app/                        the playground app: ten screens written in Effect UI
   │
 packages/effect-ui-nitro    the host: Effect UI's calls turned into UIKit calls
   ├── NitroHost.ts            create, insert, remove, set props, touch, layout
@@ -62,6 +62,7 @@ Nitro UI                    UIKit views as Swift objects JavaScript can call, la
 UIKit                       the views on screen
 
 packages/nitro-note-index   a native module: search in Swift (or Kotlin), off the main thread
+packages/nitro-shader-view  a native view: built-in shaders drawn on the GPU every frame
 ```
 
 Nitro UI was built for React, so its own host is React's reconciler. We
@@ -310,7 +311,7 @@ it is, still has to be measured on a Mac. See
 
 ## Try it
 
-### The seven screens
+### The ten screens
 
 The menu lists them. Back, top left, returns to the menu.
 
@@ -323,9 +324,14 @@ The menu lists them. Back, top left, returns to the menu.
 | Frame budget | Build in each mode and watch the dot. On a fast Mac use 50,000 Heavy. |
 | Search | Pick 200,000 notes, then Type for me in each mode. Watch the dot and the longest stall. |
 | Glass | Drag the panel over the stripes. Liquid Glass on iOS 26 and later. |
+| Shaders | Watch the thinking bar and the grain. Faint and Strong change one uniform. |
+| Breathing | Pick a pattern and press Start. The orb eases on the GPU; JavaScript acts once per phase. |
+| Tracking | Follow the flashing dots for 8 seconds, then tap them. Watch the dropped frames. |
 
 The exact text each screen shows is in
 [docs/HOW_IT_WORKS.md](docs/HOW_IT_WORKS.md#what-each-screen-should-show).
+The last three, the shader view and the game's rules are in
+[docs/SHADERS_AND_GAMES.md](docs/SHADERS_AND_GAMES.md).
 
 ### Build on a Mac
 
@@ -338,7 +344,8 @@ bun run native    # once: makes ios/ and android/ from Nitro UI's templates
 ```
 
 `bun run native` ends with `Prepared EuiNitro: resolved framework sources
-and 2 app modules.` The two modules are the note index and Liquid Glass.
+and 3 app modules.` The three modules are the note index, Liquid Glass and
+the shader view.
 
 #### Simulator
 
@@ -386,17 +393,18 @@ bun run ios --device <UDID> --release
 
 #### After a change
 
-The app imports both packages through the Bun workspace, so the dev server
-sees a change at once. After a change to the note index's Swift or its spec,
-run `bun install` again (it runs Nitrogen) and rebuild.
+The app imports the packages through the Bun workspace, so the dev server
+sees a change at once. After a change to the Swift or the spec of the note
+index or the shader view, run `bun install` again (it runs Nitrogen) and
+rebuild.
 
 ### Checks that run without a Mac
 
 From the root:
 
 ```sh
-bun run test         # Vitest, both packages, in Node against a fake phone
-bun run typecheck    # both packages and the app
+bun run test         # Vitest, all three packages, in Node against a fake phone
+bun run typecheck    # the packages and the app
 ```
 
 From `app/`:
@@ -408,7 +416,8 @@ bun run static-split   # shows which modules a Release build compiles to native 
 ```
 
 `smoke` opens the menu, presses through Counter, the native list, Frame
-budget and Search, and checks that nothing logs an error. It checks the
+budget, Search, Shaders, Breathing and Tracking, and checks that nothing
+logs an error. It checks the
 wiring, not UIKit or timing.
 
 ### Patches
@@ -426,7 +435,9 @@ applies it on `bun install`.
 ### Status
 
 Tested on the fake phone (Node) and on the iOS simulator. Not yet run on a
-phone. Android was not built. The Static Hermes switch has only been
+phone. Android was not built. The shader view's Swift, Metal, Kotlin and
+AGSL have not been compiled yet, and the Shaders, Breathing and Tracking
+screens have only run on the fake phone. The Static Hermes switch has only been
 checked on Linux: the split and the C output, not a device.
 
 ### License
