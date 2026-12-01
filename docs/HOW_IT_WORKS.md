@@ -18,6 +18,7 @@ is no second JavaScript thread and no bridge. A call such as
 | Layout (`nitroLayout`) | C, main thread, called from the host once per draw |
 | Gesture recognisers, list scrolling, cell reuse | UIKit, main thread |
 | Note search (`nitro-note-index`) | Swift, background thread; results come back on the main thread |
+| Fluid springs (`nitro-fluid`) | Core Animation, in the render server; JavaScript starts and stops them |
 
 So any JavaScript that runs long blocks touches, scrolling and drawing. A
 frame is 16.7 ms at 60 Hz and 8.3 ms at 120 Hz.
@@ -204,6 +205,19 @@ The menu lists seven screens. Back, top left, returns to it.
   down. On iOS 26 and later it is Liquid Glass and the line below says
   `Liquid Glass is on.`; elsewhere it is a plain view and says so. The
   button switches between regular and clear glass.
+- **Fluid.** Three buttons pick a demo; one line at the bottom says what
+  the last release did. See [FLUID.md](FLUID.md).
+  - Cards: a card reading `Spring` on top of a grey one. Flick it sideways
+    and the line reads `Let go at 1,500 pt/s, would land at 809: thrown
+    right`; it flies off, the grey card grows, and `Flick` comes up next.
+    Let it go gently and it springs back (`back to the stack`). Grab it
+    while it flies: `Caught in flight. It stopped under the finger.`
+  - Flip: a card reading `Front`. Drag sideways and it turns; let go fast
+    enough and it lands on `Back` (`flips over`), else it turns back. A tap
+    flips it.
+  - Sheet: a panel at the bottom reading `Resting: low`. Flick it up or
+    down; it rests at low, middle or full, whichever is nearest where the
+    flick would land. Past either end it follows the finger less and less.
 
 ## Tests
 
@@ -213,13 +227,14 @@ position, recognisers, a frame clock, and a fake layout engine. It records
 every native call. All tests run in Node:
 
 ```sh
-bun run test        # both packages, from the repository root
+bun run test        # every package, from the repository root
 bun run typecheck
 ```
 
-58 tests in `packages/effect-ui-nitro`: the host's operations, components on the fake phone, the list,
-FrameBudget, and every playground screen (Search runs on the note index's
-fake). The tests were written before the code, or checked by putting a
+79 tests in `packages/effect-ui-nitro`: the host's operations, components on the fake phone, the list,
+FrameBudget, fluid motion, and every playground screen (Search runs on the
+note index's fake, Fluid on nitro-fluid's). 41 more in `packages/nitro-fluid`
+cover the motion math, the fake and the Effect service. The tests were written before the code, or checked by putting a
 defect in the code on purpose and watching them go red.
 
 In the app, `bun run bundle` builds the iOS bundle on Linux and
@@ -249,5 +264,7 @@ The ones about timing and touch need a phone to settle:
 - Text fields inside the layout: the host lays out again when a field says
   its size changed, but this was only checked with the fake.
 - Liquid Glass, and `glassSupported` on iOS 26.
+- The Fluid module: none of its Swift or Kotlin was compiled. See
+  [FLUID.md](FLUID.md#needs-a-mac-or-a-device).
 - The playground uses a fixed 54 point top inset instead of the safe area.
 - Android was not built.

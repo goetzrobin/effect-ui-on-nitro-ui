@@ -50,7 +50,7 @@ of running on the main thread.
 ## The layers
 
 ```
-app/                        the playground app: seven screens written in Effect UI
+app/                        the playground app: eight screens written in Effect UI
   │
 packages/effect-ui-nitro    the host: Effect UI's calls turned into UIKit calls
   ├── NitroHost.ts            create, insert, remove, set props, touch, layout
@@ -62,6 +62,7 @@ Nitro UI                    UIKit views as Swift objects JavaScript can call, la
 UIKit                       the views on screen
 
 packages/nitro-note-index   a native module: search in Swift (or Kotlin), off the main thread
+packages/nitro-fluid        a native module: springs that keep the finger's speed, 3D turns
 ```
 
 Nitro UI was built for React, so its own host is React's reconciler. We
@@ -236,6 +237,15 @@ get closer to the UI thread" but "how little can we do per step".
 
 **Where to see it:** the Touch screen. Drag in both modes.
 
+The tile's spring back starts from rest, whatever speed the finger had, and
+cannot be caught halfway. The Fluid screen goes further: a small native
+module (`nitro-fluid`) starts each spring at the finger's speed, stops it
+where it is when a finger lands on it, and turns views in 3D. The screen
+picks targets by where a flick would land and rubber-bands past the ends,
+as Apple's "Designing Fluid Interfaces" describes. Drag steps are still one
+JavaScript call each; the springs cost JavaScript nothing per frame.
+[docs/FLUID.md](docs/FLUID.md) has the details.
+
 ## Problem 4: long lists
 
 A feed with thousands of rows cannot have thousands of views. iOS lists
@@ -310,7 +320,7 @@ it is, still has to be measured on a Mac. See
 
 ## Try it
 
-### The seven screens
+### The eight screens
 
 The menu lists them. Back, top left, returns to the menu.
 
@@ -323,6 +333,7 @@ The menu lists them. Back, top left, returns to the menu.
 | Frame budget | Build in each mode and watch the dot. On a fast Mac use 50,000 Heavy. |
 | Search | Pick 200,000 notes, then Type for me in each mode. Watch the dot and the longest stall. |
 | Glass | Drag the panel over the stripes. Liquid Glass on iOS 26 and later. |
+| Fluid | Throw a card, catch one in flight, flip the card, flick the sheet. See [docs/FLUID.md](docs/FLUID.md). |
 
 The exact text each screen shows is in
 [docs/HOW_IT_WORKS.md](docs/HOW_IT_WORKS.md#what-each-screen-should-show).
