@@ -14,7 +14,13 @@ import { NoteSearchLive } from 'nitro-note-index/effect/live'
 registerApp(
   App,
   // 54: the status bar's height on a recent iPhone. The playground does not read the safe area.
-  natives => ({ glassSupported: natives.glassSupported, topInset: 54, shaderSupport: natives.shaderSupport }),
+  natives => ({
+    glassSupported: natives.glassSupported,
+    topInset: 54,
+    shaderSupport: natives.shaderSupport,
+    // A new set of Tracking rounds each launch.
+    seed: Date.now() % 1_000_000,
+  }),
   // Search compares the native index with the same search run in JavaScript on the main thread.
   natives =>
     SearchCommands.pipe(

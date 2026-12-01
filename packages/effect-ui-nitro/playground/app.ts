@@ -19,6 +19,7 @@ import { NativeList } from './nativeList.ts'
 import { Search } from './search.ts'
 import { Shaders } from './shaders.ts'
 import { Touch } from './touch.ts'
+import { Tracking } from './tracking.ts'
 import { Typing } from './typing.ts'
 
 export const screens = [
@@ -31,6 +32,7 @@ export const screens = [
   { screen: 'Glass', title: 'Glass', what: 'Liquid Glass on iOS 26 and later.' },
   { screen: 'Shaders', title: 'Shaders', what: 'A thinking indicator and calm grain, drawn on the GPU.' },
   { screen: 'Breathing', title: 'Breathing', what: 'A shader orb that eases on its own; JavaScript acts once per phase.' },
+  { screen: 'Tracking', title: 'Tracking', what: 'Follow the marked dots: JavaScript moves them every frame.' },
 ] as const
 
 const Screen = Schema.Literals(['Menu', ...screens.map(each => each.screen)])
@@ -47,6 +49,8 @@ export const AppProps = Schema.Struct({
   topInset: Schema.Number,
   /** How this phone draws the `shader` element. */
   shaderSupport: ShaderSupport,
+  /** Where the Tracking game's random rounds start. */
+  seed: Schema.Number,
 })
 
 const titleOf = (screen: Screen): string => screens.find(each => each.screen === screen)?.title ?? 'Effect UI on Nitro'
@@ -97,6 +101,8 @@ export const App = Nitro.component({
           return Shaders(h, { props: { shaderSupport: h.props.shaderSupport } })
         case 'Breathing':
           return Breathing(h, { props: { shaderSupport: h.props.shaderSupport } })
+        case 'Tracking':
+          return Tracking(h, { props: { seed: h.props.seed } })
       }
     }
     return h.view.layout({ flex: 1, paddingTop: h.props.topInset }).style({ background: Look.PAPER }).children(

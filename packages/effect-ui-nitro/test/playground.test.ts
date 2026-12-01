@@ -36,7 +36,7 @@ const start = (phone: FakePhone = makeFakePhone()) =>
     })
     const services = Layer.mergeAll(FrameBudget.layer(phone, { budgetMs: 6 }), SearchCommands.pipe(Layer.provideMerge(engines)))
     const context = yield* Layer.build(services)
-    const app = yield* NitroTest.mount(App, { glassSupported: false, topInset: 0, shaderSupport: 'gpu' }, { phone }).pipe(
+    const app = yield* NitroTest.mount(App, { glassSupported: false, topInset: 0, shaderSupport: 'gpu', seed: 1 }, { phone }).pipe(
       Effect.provideContext(context as never),
     )
     return { app, phone, swift, js }
@@ -49,7 +49,7 @@ describe('the playground', () => {
     run(
       Effect.gen(function* () {
         const { app } = yield* start()
-        for (const screen of ['Counter', 'Typing', 'NativeList', 'Touch', 'FrameBudget', 'Search', 'Glass', 'Shaders', 'Breathing']) {
+        for (const screen of ['Counter', 'Typing', 'NativeList', 'Touch', 'FrameBudget', 'Search', 'Glass', 'Shaders', 'Breathing', 'Tracking']) {
           expect(app.has(`menu-${screen}`)).toBe(true)
         }
         yield* open(app, 'Counter')
