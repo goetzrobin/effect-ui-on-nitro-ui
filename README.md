@@ -341,7 +341,7 @@ bun run native    # once: makes ios/ and android/ from Nitro UI's templates
 
 `bun run native` ends with `Prepared EuiNitro: resolved framework sources
 and 3 app modules.` The three modules are the note index, Liquid Glass and
-nitro-system. (It said 2 before nitro-system; 3 was not checked on a Mac.)
+nitro-system.
 `bun run native` also adds the microphone, speech, camera and photo
 privacy strings to `ios/NitroUI/Info.plist`; see
 [docs/SYSTEM.md](docs/SYSTEM.md#permissions).
