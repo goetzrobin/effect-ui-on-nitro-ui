@@ -1,0 +1,19 @@
+{
+  "version": 2,
+  "classes": {
+    "ShaderView": {
+      "android": {
+        "implementation": {
+          "className": "HybridShaderView"
+        },
+        "language": "kotlin"
+      },
+      "apple": {
+        "implementation": {
+          "className": "HybridShaderView"
+        },
+        "language": "swift"
+      }
+    }
+  }
+}

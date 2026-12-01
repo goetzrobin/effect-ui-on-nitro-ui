@@ -1,0 +1,13 @@
+{
+  "$schema": "https://nitro.margelo.com/nitro.schema.json",
+  "environment": "bare",
+  "cxxNamespace": ["shader"],
+  "apple": {
+    "moduleName": "NitroShaderView"
+  },
+  "android": {
+    "namespace": ["shader"],
+    "cxxLibName": "NitroShaderView"
+  },
+  "ignorePaths": ["**/node_modules", "**/.build", "**/.swiftpm", "**/test"]
+}
