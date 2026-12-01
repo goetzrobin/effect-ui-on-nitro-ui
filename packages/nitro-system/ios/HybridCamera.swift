@@ -15,6 +15,9 @@ internal import NitroUIRenderer
 internal import UIKit
 
 enum CameraAccess {
+  /// Posted on the main thread when the person allows the camera, so a preview already on screen can start.
+  static let granted = Notification.Name("NitroSystemCameraAccessGranted")
+
   static var isAvailable: Bool {
     return AVCaptureDevice.default(for: .video) != nil
   }
@@ -45,6 +48,9 @@ final class HybridCamera: HybridCameraSpec {
       return promise
     }
     AVCaptureDevice.requestAccess(for: .video) { granted in
+      if granted {
+        DispatchQueue.main.async { NotificationCenter.default.post(name: CameraAccess.granted, object: nil) }
+      }
       promise.resolve(result: granted ? .granted : .denied)
     }
     return promise
@@ -123,6 +129,7 @@ final class HybridCameraView: HybridCameraViewSpec {
   private let queue = DispatchQueue(label: "nitro-system.camera")
   private var photoDelegates: [PhotoDelegate] = []
   private var isConfigured = false
+  private var accessObserver: NSObjectProtocol?
 
   override init() throws {
     try super.init()
@@ -130,6 +137,12 @@ final class HybridCameraView: HybridCameraViewSpec {
     view.placeholder.isHidden = CameraAccess.isAvailable
     view.onWindowChange = { [weak self] inWindow in
       inWindow ? self?.startSession() : self?.stopSession()
+    }
+    accessObserver = NotificationCenter.default.addObserver(
+      forName: CameraAccess.granted, object: nil, queue: .main
+    ) { [weak self] _ in
+      guard let self, self.view.window != nil else { return }
+      self.startSession()
     }
   }
 
@@ -172,6 +185,7 @@ final class HybridCameraView: HybridCameraViewSpec {
   }
 
   func dispose() {
+    if let accessObserver { NotificationCenter.default.removeObserver(accessObserver) }
     stopSession()
   }
 
