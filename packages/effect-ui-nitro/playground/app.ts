@@ -11,6 +11,7 @@ import { Schema } from 'effect'
 
 import * as Nitro from '../src/Nitro.ts'
 import { Counter } from './counter.ts'
+import { Fluid } from './fluid.ts'
 import { FrameBudgetScreen } from './frameBudget.ts'
 import { Glass } from './glass.ts'
 import * as Look from './look.ts'
@@ -27,6 +28,7 @@ export const screens = [
   { screen: 'FrameBudget', title: 'Frame budget', what: 'Big work split across frames, three ways.' },
   { screen: 'Search', title: 'Search', what: 'Notes searched off the main thread, or on it.' },
   { screen: 'Glass', title: 'Glass', what: 'Liquid Glass on iOS 26 and later.' },
+  { screen: 'Fluid', title: 'Fluid', what: 'Throw, flip and snap: springs that keep the finger\'s speed.' },
 ] as const
 
 const Screen = Schema.Literals(['Menu', ...screens.map(each => each.screen)])
@@ -87,6 +89,8 @@ export const App = Nitro.component({
           return Search(h, {})
         case 'Glass':
           return Glass(h, { props: { isSupported: h.props.glassSupported } })
+        case 'Fluid':
+          return Fluid(h, {})
       }
     }
     return h.view.layout({ flex: 1, paddingTop: h.props.topInset }).style({ background: Look.PAPER }).children(

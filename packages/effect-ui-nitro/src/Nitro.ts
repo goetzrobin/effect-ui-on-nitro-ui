@@ -350,6 +350,21 @@ export class VoidElement<
     return mergeProps(this, props as Readonly<Record<string, unknown>>)
   }
 
+  /**
+   * Fluid motion: the view is moved by the Fluid module (nitro-fluid), not
+   * by its style. On the first draw it is put at `to`. When `to` or `id`
+   * changes it springs there from wherever it is on screen, starting at
+   * `velocity`; the spring runs on the phone's side. A finger that comes
+   * down on it with `.drag(...)` stops the spring where it is and drags from
+   * there, and `motionEnd` says so (`finished: false`).
+   *
+   * Do not also set `translateX`/`translateY` in its style. Without the
+   * Fluid module in the app, the view jumps to `to` with no spring.
+   */
+  motion(motion: Motion): this {
+    return this.prop(MOTION, motion)
+  }
+
   /** A name tests can find the view by. */
   testId(id: string): this {
     return this.prop('testID', id)
@@ -405,21 +420,6 @@ export class LayoutElement<
    */
   drag(options: DragOptions = {}): this {
     return this.prop(DRAG, options)
-  }
-
-  /**
-   * Fluid motion: the view is moved by the Fluid module (nitro-fluid), not
-   * by its style. On the first draw it is put at `to`. When `to` or `id`
-   * changes it springs there from wherever it is on screen, starting at
-   * `velocity`; the spring runs on the phone's side. A finger that comes
-   * down on it with `.drag(...)` stops the spring where it is and drags from
-   * there, and `motionEnd` says so (`finished: false`).
-   *
-   * Do not also set `translateX`/`translateY` in its style. Without the
-   * Fluid module in the app, the view jumps to `to` with no spring.
-   */
-  motion(motion: Motion): this {
-    return this.prop(MOTION, motion)
   }
 
   children<const C extends ReadonlyArray<NoTextInput<Msg, any>>>(

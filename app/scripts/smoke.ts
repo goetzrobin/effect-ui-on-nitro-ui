@@ -72,6 +72,7 @@ const classes: Record<string, unknown> = {
   'renderer.PanGestureRecognizer': madeBy(() => phone.createPan()),
   'renderer.ViewController': madeBy(() => ({ view: phone.root, addOnSizeChangedListener: () => ({ remove: () => {} }) })),
   'renderer.Window': madeBy(() => ({})),
+  'fluid.Fluid': madeBy(() => phone.fluid),
   'noteindex.NoteIndex': madeBy(() => ({
     setNotes: () => Promise.resolve(),
     setQuery: () => {},
@@ -129,7 +130,7 @@ try {
   registerRoot?.({})
   await wait(200)
   const screen = () => phone.root.allText()
-  check('the menu is drawn', ['Counter', 'Typing', 'Native list', 'Touch', 'Frame budget', 'Search', 'Glass'].every(title => screen().includes(title)))
+  check('the menu is drawn', ['Counter', 'Typing', 'Native list', 'Touch', 'Frame budget', 'Search', 'Glass', 'Fluid'].every(title => screen().includes(title)))
   await press('Counter')
   check('Counter opens', screen().includes('0') && screen().includes('Plus'))
   await press('Plus')
@@ -147,6 +148,17 @@ try {
   await press('Build 400 rows')
   await wait(100)
   check('frame budget, no chunking, builds 400 rows', screen().some(text => text.startsWith('Rows: 400.')))
+  await press('Back')
+  await press('Fluid')
+  const card = labelWith('Spring')?.parent
+  check('Fluid shows the top card', card !== undefined)
+  if (card !== undefined) {
+    phone.pan(card, 'began', { x: 0, y: 0 })
+    phone.pan(card, 'changed', { x: 50, y: 0 })
+    phone.pan(card, 'ended', { x: 60, y: 0 }, { x: 1500, y: 0 })
+    check('a flick throws the card', screen().some(text => text.includes('thrown right')) || (await waitFor(() => screen().some(text => text.includes('thrown right')), 500)))
+    check('the next card takes its place once the throw settles', await waitFor(() => labelWith('Flick')?.parent?.recognizers.length === 1, 2000))
+  }
   await press('Back')
   await press('Search')
   check('search loads its notes', await waitFor(() => screen().includes('20000 notes loaded.')))
