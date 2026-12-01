@@ -510,6 +510,26 @@ describe('the playground', () => {
         expect(app.text('glass-effect')).toBe('Clear glass')
       }),
     ))
+
+  it('glass: a second drag carries on from where the panel was left', () =>
+    run(
+      Effect.gen(function* () {
+        const { app } = yield* start(makeFakePhone({ glass: false }))
+        yield* open(app, 'Glass')
+        const panel = app.view('glass-panel')
+        yield* app.pan('glass-panel', 'began', { x: 0, y: 0 })
+        yield* app.pan('glass-panel', 'changed', { x: 0, y: 80 })
+        yield* app.pan('glass-panel', 'ended', { x: 0, y: 80 })
+        expect(panel.translation.y).toBe(80)
+        // The finger comes down again: the panel stays put, then moves with it.
+        yield* app.pan('glass-panel', 'began', { x: 0, y: 0 })
+        expect(panel.translation.y).toBe(80)
+        yield* app.pan('glass-panel', 'changed', { x: 0, y: 30 })
+        expect(panel.translation.y).toBe(110)
+        yield* app.pan('glass-panel', 'ended', { x: 0, y: 30 })
+        expect(panel.translation.y).toBe(110)
+      }),
+    ))
 })
 
 void provideForTest

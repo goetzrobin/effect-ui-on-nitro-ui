@@ -17,12 +17,21 @@ export const GlassMessage = UiSchema.TaggedEnum({
 export const Glass = Nitro.component({
   name: 'Glass',
   props: Schema.Struct({ isSupported: Schema.Boolean }),
-  model: Schema.Struct({ y: Schema.Number, isClear: Schema.Boolean }),
+  /** `y` is where the panel is; `from` is where it was when the finger came down. */
+  model: Schema.Struct({ y: Schema.Number, from: Schema.Number, isClear: Schema.Boolean }),
   message: GlassMessage,
 }).make({
-  init: () => ({ y: 0, isClear: false }),
+  init: () => ({ y: 0, from: 0, isClear: false }),
   update: {
-    Panned: ($, { state, y }) => (state === 'changed' || state === 'began' ? $.evolve({ y }) : $.model),
+    // A pan reports how far the finger moved since it came down, so add that
+    // to where the panel was then. Using it alone sent the panel back to the
+    // start on every new drag.
+    Panned: ($, { state, y }) =>
+      state === 'began'
+        ? $.evolve({ from: () => $.model.y })
+        : state === 'changed'
+          ? $.evolve({ y: () => $.model.from + y })
+          : $.model,
     PressedEffect: $ => $.evolve({ isClear: clear => !clear }),
   },
   view: (h, model) =>
