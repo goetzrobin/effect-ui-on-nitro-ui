@@ -1,0 +1,6 @@
+export { Camera, CameraView } from './specs/Camera.nitro'
+export { ContextMenu } from './specs/ContextMenu.nitro'
+export { DocumentPicker } from './specs/DocumentPicker.nitro'
+export { SheetPresenter } from './specs/SheetPresenter.nitro'
+export { SpeechRecognizer } from './specs/SpeechRecognizer.nitro'
+export type * from './types'
