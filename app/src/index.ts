@@ -6,19 +6,34 @@
 // tests ran.
 import { Layer } from 'effect'
 import { App } from 'effect-ui-nitro/playground/app.ts'
+import { ChatServices } from 'effect-ui-nitro/playground/chat/data.ts'
+import { ChatClient } from 'effect-ui-nitro/playground/chat/rpc.ts'
+import { fakeServer } from 'effect-ui-nitro/playground/chat/server.ts'
 import { SearchCommands, SearchEngines } from 'effect-ui-nitro/playground/search.ts'
 import { registerApp } from 'effect-ui-nitro/registerApp'
 import { NoteSearch } from 'nitro-note-index/effect'
 import { NoteSearchLive } from 'nitro-note-index/effect/live'
 
+/**
+ * Where the Chat screen sends its messages. Empty: the fake server in the
+ * app. A URL, such as `http://192.168.1.20:3000/rpc`: an Effect RPC server
+ * that serves `ChatRpcs` with NDJSON over HTTP.
+ */
+const CHAT_URL = ''
+
+const chatClient = CHAT_URL === '' ? ChatClient.inProcess(fakeServer().layer) : ChatClient.http(CHAT_URL)
+
 registerApp(
   App,
-  // 54: the status bar's height on a recent iPhone. The playground does not read the safe area.
-  natives => ({ glassSupported: natives.glassSupported, topInset: 54 }),
-  // Search compares the native index with the same search run in JavaScript on the main thread.
+  // 54 and 34: the status bar and the home indicator on a recent iPhone. The playground does not read the safe area.
+  natives => ({ glassSupported: natives.glassSupported, topInset: 54, bottomInset: 34 }),
   natives =>
-    SearchCommands.pipe(
-      Layer.provideMerge(SearchEngines.layer({ swift: NoteSearchLive, js: NoteSearch.mainThread({ now: natives.now }) })),
+    Layer.mergeAll(
+      // Search compares the native index with the same search run in JavaScript on the main thread.
+      SearchCommands.pipe(
+        Layer.provideMerge(SearchEngines.layer({ swift: NoteSearchLive, js: NoteSearch.mainThread({ now: natives.now }) })),
+      ),
+      ChatServices.pipe(Layer.provide(chatClient)),
     ),
   { frameBudget: { budgetMs: 6 } },
 )

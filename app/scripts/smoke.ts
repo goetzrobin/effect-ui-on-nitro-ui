@@ -70,7 +70,14 @@ const classes: Record<string, unknown> = {
   'renderer.TapGestureRecognizer': madeBy(() => phone.createTap()),
   'renderer.LongPressGestureRecognizer': madeBy(() => phone.createLongPress()),
   'renderer.PanGestureRecognizer': madeBy(() => phone.createPan()),
-  'renderer.ViewController': madeBy(() => ({ view: phone.root, addOnSizeChangedListener: () => ({ remove: () => {} }) })),
+  'renderer.ViewController': madeBy(() => ({
+    view: phone.root,
+    addOnSizeChangedListener: () => ({ remove: () => {} }),
+    get keyboardInset() {
+      return phone.keyboard.inset
+    },
+    addOnKeyboardInsetChangedListener: (listener: (inset: number) => void) => phone.keyboard.onInsetChanged(listener),
+  })),
   'renderer.Window': madeBy(() => ({})),
   'noteindex.NoteIndex': madeBy(() => ({
     setNotes: () => Promise.resolve(),
@@ -158,6 +165,23 @@ try {
     await waitFor(() => screen().some(text => / matches\. Searched in [\d.]+ ms, on the main thread\.$/.test(text))),
   )
   await press('Stop typing')
+  await press('Back')
+  await press('Chat')
+  check('chat opens with an empty conversation', await waitFor(() => screen().includes('Ask about training, recovery or the week ahead.')))
+  const field = phone.views.find(view => view.kind === 'TextInput' && hasRoot(view))
+  field?.type('How do I recover?')
+  await wait(50)
+  await press('Send')
+  // A list's rows live in its cells, which the fake keeps beside the list.
+  const rows = () =>
+    phone.views.filter(view => view.kind === 'ListView' && hasRoot(view)).flatMap(list => list.visibleCells().flatMap(cell => cell.allText()))
+  check('chat shows the message at once', await waitFor(() => rows().includes('How do I recover?')))
+  check('chat offers Stop while the reply comes', screen().includes('Stop'))
+  check(
+    'chat streams the reply as markdown',
+    await waitFor(() => rows().includes('A recovery day') && rows().join('').includes('Rest is part of training, not a break from it.'), 10_000),
+  )
+  check('chat ends the reply', await waitFor(() => screen().includes('Send'), 10_000))
   const errors = logged.filter(line => line.startsWith('error') || line.startsWith('warn'))
   check(`no errors or warnings logged${errors.length > 0 ? `: ${errors.join(' | ')}` : ''}`, errors.length === 0)
 } catch (error) {
