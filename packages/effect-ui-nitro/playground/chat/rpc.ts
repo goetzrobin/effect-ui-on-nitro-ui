@@ -1,0 +1,96 @@
+/**
+ * The Chat screen's server contract, as Effect RPC: what goes over the
+ * wire, and the client the screen talks to.
+ *
+ * - `ChatHistory`: the messages so far.
+ * - `ChatSend`: saves the person's message and starts a reply. Answers
+ *   with the reply's id at once; the words come through `ChatReply`.
+ * - `ChatReply`: the reply's words as a stream of text pieces. Ending the
+ *   stream on the client (the screen stops following it) interrupts it on
+ *   the server.
+ *
+ * Two ways to reach a server, both giving the same `ChatClient`:
+ *
+ * - `ChatClient.fake(...)`: the server runs in the app, in the same
+ *   JavaScript (see `server.ts`). Requests go through Effect RPC's client
+ *   and server without serialization, so the screen uses the real RPC
+ *   machinery, interrupts included.
+ * - `ChatClient.http(url)`: NDJSON over HTTP to `url`, the way journai's
+ *   apps reach `AppRpc` at `/rpc`. On the phone `fetch` is Nitro UI's
+ *   (`nitro-networking`), whose response body is a stream, so the words
+ *   arrive as the server sends them.
+ */
+import { Context, Effect, Layer, Schema, Stream } from 'effect'
+import { FetchHttpClient } from 'effect/http'
+import { Rpc, RpcClient, RpcGroup, RpcSerialization, RpcTest } from 'effect/rpc'
+
+export const Role = Schema.Literals(['user', 'assistant'])
+export type Role = typeof Role.Type
+
+export const ChatMessage = Schema.Struct({
+  id: Schema.String,
+  role: Role,
+  text: Schema.String,
+})
+export type ChatMessage = typeof ChatMessage.Type
+
+export class ChatError extends Schema.TaggedError<ChatError>()('ChatError', {
+  reason: Schema.String,
+}) {}
+
+export class ChatRpcs extends RpcGroup.make(
+  Rpc.make('ChatHistory', { success: Schema.Array(ChatMessage), error: ChatError }),
+  Rpc.make('ChatSend', {
+    /** `id` is made by the client, so the message has the same key before and after the server has it. */
+    payload: { id: Schema.String, text: Schema.String },
+    success: Schema.Struct({ replyId: Schema.String }),
+    error: ChatError,
+  }),
+  Rpc.make('ChatReply', {
+    payload: { replyId: Schema.String },
+    success: Schema.String,
+    error: ChatError,
+    stream: true,
+  }),
+) {}
+
+/** What the screen needs from a chat server. */
+export interface ChatClientShape {
+  readonly history: Effect.Effect<ReadonlyArray<ChatMessage>, ChatError>
+  readonly send: (message: { readonly id: string; readonly text: string }) => Effect.Effect<{ readonly replyId: string }, ChatError>
+  /** The reply's text, a piece at a time. */
+  readonly reply: (replyId: string) => Stream.Stream<string, ChatError>
+}
+
+/** A transport failure, for the screen. */
+const toChatError = (error: unknown): ChatError =>
+  error instanceof ChatError ? error : new ChatError({ reason: error instanceof Error ? error.message : String(error) })
+
+const shapeOf = <E>(rpc: RpcClient.RpcClient<RpcGroup.Rpcs<typeof ChatRpcs>, E>): ChatClientShape => ({
+  history: rpc.ChatHistory().pipe(Effect.mapError(toChatError)),
+  send: ({ id, text }) => rpc.ChatSend({ id, text }).pipe(Effect.mapError(toChatError)),
+  reply: replyId => rpc.ChatReply({ replyId }).pipe(Stream.mapError(toChatError)),
+})
+
+export class ChatClient extends Context.Service<ChatClient, ChatClientShape>()('Chat/ChatClient') {
+  /** The client over any RPC protocol. */
+  static readonly layer: Layer.Layer<ChatClient, never, RpcClient.Protocol> = Layer.effect(
+    ChatClient,
+    Effect.map(RpcClient.make(ChatRpcs), shapeOf),
+  )
+
+  /** NDJSON over HTTP, to an RPC server at `url` (for journai, its `/rpc`). */
+  static http(url: string): Layer.Layer<ChatClient> {
+    return ChatClient.layer.pipe(
+      Layer.provide(RpcClient.layerProtocolHttp({ url })),
+      Layer.provide([RpcSerialization.layerNdjson, FetchHttpClient.layer]),
+    )
+  }
+
+  /** The client straight to handlers in this JavaScript, through Effect RPC with no serialization. */
+  static inProcess<R>(
+    handlers: Layer.Layer<Rpc.ToHandler<RpcGroup.Rpcs<typeof ChatRpcs>>, never, R>,
+  ): Layer.Layer<ChatClient, never, R> {
+    return Layer.effect(ChatClient, Effect.map(RpcTest.makeClient(ChatRpcs), shapeOf)).pipe(Layer.provide(handlers))
+  }
+}
