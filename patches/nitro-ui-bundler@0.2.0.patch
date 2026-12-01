@@ -1,0 +1,77 @@
+diff --git a/src/ios/build.ts b/src/ios/build.ts
+index 8ab6c9576854f2edd96ddf91333d3da12fb44314..e95bd46034f0da9249cc129b592e4f4b05906fe5 100644
+--- a/src/ios/build.ts
++++ b/src/ios/build.ts
+@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs'
+ import { dirname, join, resolve } from 'node:path'
+ import { run } from '../run'
+ 
+-type Device = { name: string; udid: string; state: string }
++type Device = { name: string; udid: string; state: string; deviceTypeIdentifier?: string }
+ export type IOSProject = { project: string; scheme: string }
+ export type IOSBuild = { udid: string; app: string }
+ 
+@@ -13,6 +13,13 @@ function isDevice(value: unknown): value is Device {
+     'state' in value && typeof value.state === 'string'
+ }
+ 
++// A simulator can have any name. Its device type says whether it is an
++// iPhone, e.g. com.apple.CoreSimulator.SimDeviceType.iPhone-17-Pro.
++function isIPhone(device: Device) {
++  const type = device.deviceTypeIdentifier
++  return device.name.startsWith('iPhone') || (typeof type === 'string' && type.includes('iPhone'))
++}
++
+ function derivedDataPath(entry: string) {
+   return join(dirname(dirname(resolve(entry))), '.nitro', 'ios')
+ }
+@@ -30,7 +37,7 @@ async function bootIPhone(signal: AbortSignal) {
+   }
+   const iphones = Object.values(response.devices).flatMap((devices) =>
+     Array.isArray(devices) ? devices.filter(isDevice) : [],
+-  ).filter((device) => device.name.startsWith('iPhone'))
++  ).filter(isIPhone)
+   const device = iphones.find((device) => device.state === 'Booted') ?? iphones[0]
+   if (device == null) throw new Error('Install an iPhone simulator in Xcode first.')
+ 
+diff --git a/src/staticFramework.ts b/src/staticFramework.ts
+index b668b557a3d7c0e60a11b4eca2d589cb653caf6f..d889ebebf7dd453c60d368cba4b4eb35a9ffc215 100644
+--- a/src/staticFramework.ts
++++ b/src/staticFramework.ts
+@@ -5,7 +5,17 @@ import { build, type OutputChunk, type Plugin } from 'rolldown'
+ import { buildOptions } from './buildOptions'
+ import type { BundleOptions } from './bundle'
+ 
+-const frameworkPackages = /^(?:react|nitro-ui-(?:core|navigation|renderer|runtime))(?:\/|$)/
++// NITRO_STATIC_EFFECT=1 also compiles Effect, Effect UI and the host package
++// (effect-ui-nitro, not its playground screens) to native code in Release
++// builds. Off by default.
++const staticEffect = process.env.NITRO_STATIC_EFFECT === '1'
++const frameworkPackages = staticEffect
++  ? /^(?:react|nitro-ui-(?:core|navigation|renderer|runtime)|effect|@effect\/ui|effect-ui-nitro(?!\/playground(?:\/|$)))(?:\/|$)/
++  : /^(?:react|nitro-ui-(?:core|navigation|renderer|runtime))(?:\/|$)/
++// Modules reached only through a re-export (such as @effect/ui's index) are
++// not dependencies of a root, so with the switch on match them by path too.
++const effectModules = /[\\/]node_modules[\\/](?:effect|@effect[\\/]ui)[\\/]/
++const isFrameworkModule = (roots: Set<string>, id: string) => roots.has(id) || (staticEffect && effectModules.test(id))
+ 
+ /** Resolve package imports through the app's dependency graph, including symlinked workspaces. */
+ function collectFrameworkRoots(roots: Set<string>): Plugin {
+@@ -36,7 +46,7 @@ function collectNativeChunks(chunks: Map<string, OutputChunk>, roots: Set<string
+   }
+   for (const chunk of chunks.values()) {
+     if (chunk.isEntry) continue
+-    const hasFrameworkRoot = chunk.moduleIds.some((id) => roots.has(id))
++    const hasFrameworkRoot = chunk.moduleIds.some((id) => isFrameworkModule(roots, id))
+     if (hasFrameworkRoot) visit(chunk)
+   }
+   return native
+@@ -64,7 +74,7 @@ export async function splitStaticFramework(entry: string, options: BundleOptions
+       chunkFileNames: '[name]-[hash].js',
+       strictExecutionOrder: true,
+       dynamicImportInCjs: false,
+-      codeSplitting: { groups: [{ name: 'framework', test: (id) => roots.has(id), includeDependenciesRecursively: true }] },
++      codeSplitting: { groups: [{ name: 'framework', test: (id) => isFrameworkModule(roots, id), includeDependenciesRecursively: true }] },
+     },
+   })
+ 

@@ -70,6 +70,9 @@
       ],
     },
   },
+  "patchedDependencies": {
+    "nitro-ui-bundler@0.2.0": "patches/nitro-ui-bundler@0.2.0.patch",
+  },
   "packages": {
     "@effect/ui": ["@effect/ui@./vendor/effect-ui-0.0.0-9a74c82.tgz", { "peerDependencies": { "effect": "^4.1.4" } }, "sha512-RD3R4CjKc1CBlTFT68Rjbjtd5h1DWqLsol+60kA/qvvK/XtMv0rc7WnLp7b095+xEAQECYztD3MaBJ0Fcfz7aw=="],
 

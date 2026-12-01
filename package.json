@@ -9,5 +9,8 @@
   "scripts": {
     "test": "bun run --filter effect-ui-nitro --filter nitro-note-index test",
     "typecheck": "bun run --filter '*' typecheck"
+  },
+  "patchedDependencies": {
+    "nitro-ui-bundler@0.2.0": "patches/nitro-ui-bundler@0.2.0.patch"
   }
 }
