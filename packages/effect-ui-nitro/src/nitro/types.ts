@@ -1,4 +1,5 @@
 import type {} from 'nitro-ui-layout'
+import type { FluidApi } from 'nitro-fluid/types'
 
 /**
  * The parts of Nitro UI's native objects this host uses, written as plain
@@ -227,6 +228,8 @@ export interface Natives {
   createTap(): NTapGestureRecognizer
   createLongPress(): NLongPressGestureRecognizer
   createPan(): NPanGestureRecognizer
+  /** nitro-fluid's module, when the app has it: springs with a start velocity, stopped mid-flight, 3D turns. */
+  readonly fluid?: FluidApi<NView> | undefined
   readonly layout: LayoutAPI
   now(): number
   requestAnimationFrame(callback: (time: number) => void): number

@@ -9,7 +9,8 @@
  * React entry, so they are made here with `NitroModules.getHybridClass`,
  * the call Nitro UI's generated code makes (`nitrogen/generated/shared/
  * javascript/ListView.cjs` and the others). Liquid Glass comes from
- * `nitro-ui-glass` the same way, when the app has it.
+ * `nitro-ui-glass` the same way, when the app has it, and so does
+ * `nitro-fluid`'s Fluid module.
  */
 import { NitroModules } from 'nitro-core'
 import { Application, Label, ScrollView, ScrollViewContent } from 'nitro-ui-renderer/hybrids'
@@ -25,8 +26,10 @@ import type {
   NScrollViewContent,
   NTapGestureRecognizer,
   NTextInput,
+  NView,
   Natives,
 } from './nitro/types.ts'
+import type { FluidApi } from 'nitro-fluid/types'
 
 type Constructor<T, Args extends Array<unknown> = []> = { new (...args: Args): T; readonly prototype: object }
 
@@ -42,6 +45,7 @@ export const makeNatives = (): Natives => {
   const LongPress = hybridClass<NLongPressGestureRecognizer>('renderer.LongPressGestureRecognizer')
   const Pan = hybridClass<NPanGestureRecognizer>('renderer.PanGestureRecognizer')
   const Glass = optionalClass<NGlassView>('glass.NativeLiquidGlassView')
+  const Fluid = optionalClass<FluidApi<NView>>('fluid.Fluid')
   const LiquidGlass = optionalClass<object>('glass.LiquidGlass') as unknown as { readonly isSupported: boolean } | undefined
   return {
     createView: () => Application.createView() as unknown as NContainerView,
@@ -55,6 +59,7 @@ export const makeNatives = (): Natives => {
     createTap: () => new Tap(),
     createLongPress: () => new LongPress(),
     createPan: () => new Pan(),
+    fluid: Fluid === undefined ? undefined : new Fluid(),
     layout: globalThis.nitroLayout,
     now: () => performance.now(),
     requestAnimationFrame: callback => requestAnimationFrame(callback),

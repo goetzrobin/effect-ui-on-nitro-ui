@@ -31,6 +31,7 @@
       "version": "0.0.0",
       "dependencies": {
         "@effect/ui": "file:./vendor/effect-ui-0.0.0-9a74c82.tgz",
+        "nitro-fluid": "workspace:*",
       },
       "devDependencies": {
         "effect": "4.1.6",

@@ -18,7 +18,13 @@
  *
  * Time is fake too. `now()` only moves when a test calls `advance(ms)` or
  * `frame()`. `requestAnimationFrame` callbacks wait until `frame()`.
+ *
+ * The Fluid module is nitro-fluid's FakeFluid on the same clock: its
+ * springs play out as time moves, and end on the `advance` or `frame` that
+ * reaches their duration.
  */
+import { FakeFluid } from 'nitro-fluid/testing'
+
 import type {
   Frame,
   FontWeight,
@@ -405,10 +411,14 @@ export interface FakePhone extends Natives {
   readonly pan: (view: FakeView, phase: 'began' | 'changed' | 'ended', at: Point, speed?: Point) => void
   /** Every recogniser made so far, live or disposed. */
   readonly recognizers: Array<FakeRecognizer>
+  /** The Fluid module, unless the phone was made with `fluid: false`. */
+  readonly fluid: FakeFluid<NView> | undefined
 }
 
 export type FakePhoneOptions = Readonly<{
   glass?: boolean
+  /** Whether the app has nitro-fluid's module. Default true. */
+  fluid?: boolean
   width?: number
   height?: number
   /** Milliseconds the clock moves on each `now()`, so timed work in a test takes time. Default 0. */
@@ -468,6 +478,7 @@ export const makeFakePhone = (options: FakePhoneOptions = {}): FakePhone => {
     createTap: () => gesture(new FakeTap()),
     createLongPress: () => gesture(new FakeLongPress()),
     createPan: () => gesture(new FakePan()),
+    fluid: options.fluid === false ? undefined : new FakeFluid<NView>({ now: () => clock }),
     get layout() {
       return (globalThis as unknown as { nitroLayout: Natives['layout'] }).nitroLayout
     },
@@ -486,9 +497,11 @@ export const makeFakePhone = (options: FakePhoneOptions = {}): FakePhone => {
     queueMicrotask: queue,
     advance: (ms: number) => {
       clock += ms
+      phone.fluid?.tick()
     },
     frame: (ms = 16) => {
       clock += ms
+      phone.fluid?.tick()
       const due = frames
       frames = []
       for (const each of due) each.callback(clock)

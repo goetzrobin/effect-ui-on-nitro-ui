@@ -17,7 +17,8 @@
     "./package.json": "./package.json"
   },
   "dependencies": {
-    "@effect/ui": "file:./vendor/effect-ui-0.0.0-9a74c82.tgz"
+    "@effect/ui": "file:./vendor/effect-ui-0.0.0-9a74c82.tgz",
+    "nitro-fluid": "workspace:*"
   },
   "peerDependencies": {
     "effect": "^4.1.6",

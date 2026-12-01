@@ -5,6 +5,7 @@
  */
 import type * as Renderer from '@effect/ui/Renderer'
 import type * as View from '@effect/ui/View'
+import type { FluidTransform } from 'nitro-fluid/types'
 
 import type { ListenerSubscription, NAnimator, NGestureRecognizer, NView, Point3D } from '../nitro/types.ts'
 
@@ -40,6 +41,8 @@ export class NitroNode {
   motion: { readonly animator: NAnimator; readonly until: number } | undefined = undefined
   /** With `.drag(...)`: the view's translation when the finger came down. */
   dragFrom: Point3D | undefined = undefined
+  /** With `.drag(...)` and `.motion(...)`: where Fluid had the view when the finger came down. */
+  dragBase: FluidTransform | undefined = undefined
 
   constructor(
     readonly kind: NodeKind,

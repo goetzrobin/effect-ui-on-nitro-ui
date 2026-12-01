@@ -31,6 +31,12 @@
  * vendored setter, so it can do it as a spring (`translationSpring` in the
  * style) and stop a running spring before the next move. A view with
  * `.drag(...)` is moved by its own pan recogniser, with no Message per step.
+ *
+ * Fluid motion: a view with `.motion(...)` is moved by nitro-fluid's module
+ * instead. Its springs start at a given velocity, and a finger that comes
+ * down on it stops the spring where it is on screen and drags from there.
+ * Drag steps still make no Message: each is one `fluid.set` call, with the
+ * rubber band, tilt or turn worked out in JavaScript (`dragged`).
  */
 import type * as Component from '@effect/ui/Component'
 import * as Renderer from '@effect/ui/Renderer'
@@ -41,6 +47,9 @@ import * as Fiber from 'effect/Fiber'
 import * as Layer from 'effect/Layer'
 import * as Scheduler from 'effect/Scheduler'
 import type * as Scope from 'effect/Scope'
+
+import { rubberBandClamp } from 'nitro-fluid/motion'
+import { type FluidTransform, transform as wholeTransform, velocity as wholeVelocity } from 'nitro-fluid/types'
 
 import { processColor } from './color.ts'
 import { NitroNode } from './internal/node.ts'
@@ -57,6 +66,7 @@ import {
   type NTextInput,
   type NView,
   type Natives,
+  type Point,
   type Point3D,
 } from './nitro/types.ts'
 import { applyLayoutProps } from './vendor/nitro-ui/LayoutPropSetters.ts'
@@ -99,6 +109,33 @@ const translationOf = (style: Bag | undefined): Point3D => ({
 
 const springOf = (option: Nitro.DragOptions['springBack']): Nitro.Spring | undefined =>
   option === true ? Nitro.DEFAULT_SPRING : option === false ? undefined : option
+
+const RUBBER_BAND_DIMENSION = 300
+
+/**
+ * Where a dragged Fluid view goes for a finger that moved `moved` since it
+ * came down on a view at `base`. Worked out from the start on every step,
+ * so the rubber band never adds up.
+ */
+export const dragged = (base: FluidTransform, moved: Point, options: Nitro.DragOptions): FluidTransform => {
+  const turns = options.turn !== undefined
+  const bounds = options.bounds
+  const dimension = bounds?.dimension ?? RUBBER_BAND_DIMENSION
+  const rawX = turns || options.axis === 'y' ? base.x : base.x + moved.x
+  const rawY = options.axis === 'x' ? base.y : base.y + moved.y
+  const x = rubberBandClamp(rawX, bounds?.minX ?? -Infinity, bounds?.maxX ?? Infinity, dimension)
+  const y = rubberBandClamp(rawY, bounds?.minY ?? -Infinity, bounds?.maxY ?? Infinity, dimension)
+  return {
+    ...base,
+    x,
+    y,
+    rotationY: turns ? base.rotationY + moved.x * options.turn! : base.rotationY,
+    rotationZ: options.tilt !== undefined ? x * options.tilt : base.rotationZ,
+  }
+}
+
+const sameTransform = (a: FluidTransform, b: FluidTransform): boolean =>
+  a.x === b.x && a.y === b.y && a.scale === b.scale && a.rotationY === b.rotationY && a.rotationZ === b.rotationZ
 
 export type NitroHostHandle = Readonly<{
   host: Renderer.Host<NitroNode>
@@ -278,6 +315,81 @@ export const makeHost = (natives: Natives, rootView: NView): NitroHostHandle => 
     if (motion !== undefined && natives.now() < motion.until) motion.animator.stopAnimation(true)
   }
 
+  // FLUID MOTION
+
+  const fluid = natives.fluid
+
+  const fluidSpringOf = (spring: Nitro.Spring) => ({ duration: spring.duration, dampingRatio: spring.damping })
+
+  /** Springs a Fluid view to `to`. `motionEnd` names `id` when it settles or is stopped. */
+  const springFluid = (node: NitroNode, to: FluidTransform, spring: Nitro.Spring, velocity: FluidTransform, id: Nitro.Motion['id']) => {
+    const view = node.view!
+    fluid!.spring(view, to, fluidSpringOf(spring), velocity, finished => {
+      fire(node, 'motionEnd', { ...fluid!.current(view), id, finished } satisfies Nitro.MotionEndPayload)
+    })
+  }
+
+  /** `.motion(...)` changed: put the view there, or spring it there from where it is on screen. */
+  const setMotion = (node: NitroNode, motion: Nitro.Motion | undefined, previous: Nitro.Motion | undefined): void => {
+    const view = node.view
+    if (view === undefined || motion === undefined) return
+    const to = wholeTransform(motion.to)
+    if (previous !== undefined && previous.id === motion.id && sameTransform(to, wholeTransform(previous.to))) return
+    if (fluid === undefined) {
+      // No Fluid module in the app: jump, with what Nitro UI's View can do. No 3D turn.
+      view.setTranslation(to.x, to.y, 0)
+      view.setScale(to.scale, to.scale, 1)
+      view.setRotation(to.rotationZ)
+      return
+    }
+    if (previous === undefined || motion.spring === false) {
+      fluid.set(view, to)
+      return
+    }
+    springFluid(node, to, motion.spring ?? Nitro.DEFAULT_SPRING, wholeVelocity(motion.velocity), motion.id)
+  }
+
+  /**
+   * The pan handler for a dragged Fluid view. Down: stop any spring where it
+   * is (which sends `motionEnd` with `finished: false`). Each step: one
+   * `fluid.set`. Up: one `dragEnd`, and with `springBack` a spring to the
+   * motion's `to` at the finger's velocity.
+   */
+  const onFluidPan = (node: NitroNode, recognizer: NPanGestureRecognizer): void => {
+    const view = node.view!
+    const api = fluid!
+    const state = recognizer.state
+    const options = (node.props[Nitro.DRAG] as Nitro.DragOptions | undefined) ?? {}
+    if (state === GestureState.Began) {
+      api.stop(view)
+      node.dragBase = api.current(view)
+    }
+    const base = node.dragBase ?? api.current(view)
+    const at = dragged(base, recognizer.translation(rootView), options)
+    api.set(view, at)
+    if (state === GestureState.Began || state === GestureState.Changed) return
+    node.dragBase = undefined
+    const speed = recognizer.velocity(rootView)
+    const turns = options.turn !== undefined
+    const velocity = wholeVelocity({
+      x: turns || options.axis === 'y' ? 0 : speed.x,
+      y: options.axis === 'x' ? 0 : speed.y,
+      rotationY: turns ? speed.x * options.turn! : 0,
+      rotationZ: options.tilt !== undefined && !turns ? speed.x * options.tilt : 0,
+    })
+    const spring = springOf(options.springBack)
+    const motion = node.props[Nitro.MOTION] as Nitro.Motion | undefined
+    if (spring !== undefined && motion !== undefined) springFluid(node, wholeTransform(motion.to), spring, velocity, motion.id)
+    fire(node, 'dragEnd', {
+      translationX: at.x,
+      translationY: at.y,
+      velocityX: speed.x,
+      velocityY: speed.y,
+      rotationY: at.rotationY,
+      velocityRotationY: velocity.rotationY,
+    } satisfies Nitro.DragEndPayload)
+  }
+
   /** Moves the view to `to`: at once, or as a spring that runs on the phone. */
   const moveTo = (node: NitroNode, to: Point3D, spring: Nitro.Spring | undefined): void => {
     const view = node.view
@@ -358,6 +470,7 @@ export const makeHost = (natives: Natives, rootView: NView): NitroHostHandle => 
       // that stays on the native side. But nothing else runs: no Message,
       // no update, no draw.
       pan.onPan = (recognizer: NPanGestureRecognizer) => {
+        if (fluid !== undefined && node.props[Nitro.MOTION] !== undefined) return onFluidPan(node, recognizer)
         const view = node.view!
         const state = recognizer.state
         if (state === GestureState.Began) {
@@ -448,6 +561,9 @@ export const makeHost = (natives: Natives, rootView: NView): NitroHostHandle => 
       }
       case 'style':
         setLook(node, value as Bag | undefined, previous as Bag | undefined)
+        return
+      case Nitro.MOTION:
+        setMotion(node, value as Nitro.Motion | undefined, previous as Nitro.Motion | undefined)
         return
       case Nitro.PRESSED_STYLE:
       case Nitro.DRAG:
