@@ -1,0 +1,34 @@
+{
+  "name": "effect-ui-nitro-app",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "postinstall": "nitro-ui prepare",
+    "native": "bun scripts/init-native.ts && nitro-ui prepare",
+    "start": "nitro-ui start",
+    "ios": "nitro-ui ios",
+    "android": "nitro-ui android",
+    "typecheck": "tsc --noEmit",
+    "bundle": "nitro-ui bundle --platform ios --output .nitro/check/main.js",
+    "smoke": "bun scripts/smoke.ts .nitro/check/main.js",
+    "static-split": "bun scripts/static-split.ts"
+  },
+  "dependencies": {
+    "effect": "4.1.6",
+    "effect-ui-nitro": "workspace:*",
+    "nitro-core": "1.0.0-alpha.nightly.137.gd4793c40b8b8",
+    "nitro-note-index": "workspace:*",
+    "nitro-ui-cli": "0.2.0",
+    "nitro-ui-core": "0.2.0",
+    "nitro-ui-glass": "0.2.0",
+    "nitro-ui-layout": "0.2.0",
+    "nitro-ui-navigation": "0.2.0",
+    "nitro-ui-renderer": "0.2.0",
+    "nitro-ui-runtime": "0.2.0",
+    "react": "19.3.0"
+  },
+  "devDependencies": {
+    "@types/react": "19.3.0",
+    "typescript": "~6.0.3"
+  }
+}
