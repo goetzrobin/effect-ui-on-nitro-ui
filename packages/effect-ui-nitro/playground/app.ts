@@ -10,6 +10,7 @@ import { UiSchema } from '@effect/ui'
 import { Schema } from 'effect'
 
 import * as Nitro from '../src/Nitro.ts'
+import { Chat, HOLD_MS } from './chat/chat.ts'
 import { Counter } from './counter.ts'
 import { FrameBudgetScreen } from './frameBudget.ts'
 import { Glass } from './glass.ts'
@@ -27,6 +28,7 @@ export const screens = [
   { screen: 'FrameBudget', title: 'Frame budget', what: 'Big work split across frames, three ways.' },
   { screen: 'Search', title: 'Search', what: 'Notes searched off the main thread, or on it.' },
   { screen: 'Glass', title: 'Glass', what: 'Liquid Glass on iOS 26 and later.' },
+  { screen: 'Chat', title: 'Chat', what: 'Replies streamed over Effect RPC, drawn as markdown.' },
 ] as const
 
 const Screen = Schema.Literals(['Menu', ...screens.map(each => each.screen)])
@@ -41,6 +43,8 @@ export const AppProps = Schema.Struct({
   glassSupported: Schema.Boolean,
   /** Space at the top for the status bar. The playground does not read the phone's safe area. */
   topInset: Schema.Number,
+  /** Space at the bottom for the home indicator, under the Chat composer. 0 when left out. */
+  bottomInset: Schema.optional(Schema.Number),
 })
 
 const titleOf = (screen: Screen): string => screens.find(each => each.screen === screen)?.title ?? 'Effect UI on Nitro'
@@ -87,6 +91,8 @@ export const App = Nitro.component({
           return Search(h, {})
         case 'Glass':
           return Glass(h, { props: { isSupported: h.props.glassSupported } })
+        case 'Chat':
+          return Chat(h, { props: { bottomInset: h.props.bottomInset ?? 0, holdMs: HOLD_MS } })
       }
     }
     return h.view.layout({ flex: 1, paddingTop: h.props.topInset }).style({ background: Look.PAPER }).children(

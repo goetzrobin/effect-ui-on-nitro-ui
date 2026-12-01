@@ -10,6 +10,8 @@ export const DIM = '#6b6b6b'
 export const LINE = '#e2e2e2'
 export const PAPER = '#ffffff'
 export const WASH = '#f4f4f4'
+/** Links, in the chat's text. A plain blue, the one colour besides grey. */
+export const LINK = '#1d5fd0'
 
 export const page: Nitro.Layout = { flex: 1 }
 export const pad: Nitro.Layout = { padding: 16, gap: 12 }
