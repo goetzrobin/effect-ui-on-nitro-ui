@@ -88,3 +88,30 @@ export interface Photo {
   width: number
   height: number
 }
+
+// WHAT THE NATIVE OBJECTS AND THE FAKES BOTH OFFER
+
+export interface SpeechRecognizerApi {
+  readonly isAvailable: boolean
+  requestPermission(): Promise<Permission>
+  start(options: SpeechOptions, onResult: (result: SpeechResult) => void, onError: (message: string) => void): void
+  stop(): void
+  cancel(): void
+}
+
+export interface DocumentPickerApi {
+  pick(kinds: DocumentKind[]): Promise<PickedDocument[]>
+  readBase64(uri: string): Promise<string>
+  readBytes(uri: string): Promise<ArrayBuffer>
+}
+
+export interface CameraApi {
+  readonly isAvailable: boolean
+  requestPermission(): Promise<Permission>
+}
+
+/** The preview view on screen: nitro-system's CameraView, or the fake phone's. */
+export interface CameraPreview {
+  readonly isAvailable: boolean
+  takePhoto(): Promise<Photo>
+}
