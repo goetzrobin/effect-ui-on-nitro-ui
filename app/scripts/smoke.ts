@@ -133,7 +133,7 @@ try {
   registerRoot?.({})
   await wait(200)
   const screen = () => phone.root.allText()
-  check('the menu is drawn', ['Counter', 'Typing', 'Native list', 'Touch', 'Frame budget', 'Search', 'Glass', 'Breathing'].every(title => screen().includes(title)))
+  check('the menu is drawn', ['Counter', 'Typing', 'Native list', 'Touch', 'Frame budget', 'Search', 'Glass', 'Shaders', 'Breathing'].every(title => screen().includes(title)))
   await press('Counter')
   check('Counter opens', screen().includes('0') && screen().includes('Plus'))
   await press('Plus')
@@ -162,6 +162,12 @@ try {
     await waitFor(() => screen().some(text => / matches\. Searched in [\d.]+ ms, on the main thread\.$/.test(text))),
   )
   await press('Stop typing')
+  await press('Back')
+  await press('Shaders')
+  check(
+    'shaders shows a thinking shader',
+    phone.views.some(view => view.kind === 'ShaderView' && view.shader === 'thinking' && hasRoot(view)),
+  )
   await press('Back')
   await press('Breathing')
   await press('Start')

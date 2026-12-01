@@ -49,7 +49,7 @@ describe('the playground', () => {
     run(
       Effect.gen(function* () {
         const { app } = yield* start()
-        for (const screen of ['Counter', 'Typing', 'NativeList', 'Touch', 'FrameBudget', 'Search', 'Glass', 'Breathing']) {
+        for (const screen of ['Counter', 'Typing', 'NativeList', 'Touch', 'FrameBudget', 'Search', 'Glass', 'Shaders', 'Breathing']) {
           expect(app.has(`menu-${screen}`)).toBe(true)
         }
         yield* open(app, 'Counter')

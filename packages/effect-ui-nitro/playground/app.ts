@@ -17,6 +17,7 @@ import { Glass } from './glass.ts'
 import * as Look from './look.ts'
 import { NativeList } from './nativeList.ts'
 import { Search } from './search.ts'
+import { Shaders } from './shaders.ts'
 import { Touch } from './touch.ts'
 import { Typing } from './typing.ts'
 
@@ -28,6 +29,7 @@ export const screens = [
   { screen: 'FrameBudget', title: 'Frame budget', what: 'Big work split across frames, three ways.' },
   { screen: 'Search', title: 'Search', what: 'Notes searched off the main thread, or on it.' },
   { screen: 'Glass', title: 'Glass', what: 'Liquid Glass on iOS 26 and later.' },
+  { screen: 'Shaders', title: 'Shaders', what: 'A thinking indicator and calm grain, drawn on the GPU.' },
   { screen: 'Breathing', title: 'Breathing', what: 'A shader orb that eases on its own; JavaScript acts once per phase.' },
 ] as const
 
@@ -91,6 +93,8 @@ export const App = Nitro.component({
           return Search(h, {})
         case 'Glass':
           return Glass(h, { props: { isSupported: h.props.glassSupported } })
+        case 'Shaders':
+          return Shaders(h, { props: { shaderSupport: h.props.shaderSupport } })
         case 'Breathing':
           return Breathing(h, { props: { shaderSupport: h.props.shaderSupport } })
       }
