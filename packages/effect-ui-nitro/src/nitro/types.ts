@@ -241,6 +241,7 @@ export interface NShaderView extends NView {
  * - `none`: the app has no `nitro-shader-view`; the host stands in a plain view it animates with `View.animate`.
  */
 export type ShaderSupport = 'gpu' | 'plain' | 'none'
+
 /**
  * A sheet: a Nitro UI ViewController whose view the host draws into, shown
  * with `nitro-system`'s SheetPresenter. See `natives.ts`.
@@ -283,6 +284,19 @@ export interface NCameraView extends NView {
   takePhoto(): Promise<{ readonly uri: string; readonly width: number; readonly height: number }>
 }
 
+/**
+ * The software keyboard, as the window's view controller reports it. Nitro
+ * UI's `ViewController.keyboardInset` and `Keyboard.dismiss`.
+ */
+export interface NKeyboard {
+  /** Points of the bottom safe area the docked keyboard covers. 0 when it is down. */
+  readonly inset: number
+  /** Called on every frame while the keyboard moves, and when it settles. */
+  onInsetChanged(listener: (inset: number) => void): ListenerSubscription
+  /** Hides the keyboard. */
+  dismiss(): void
+}
+
 /** The layout engine Nitro UI installs as the global `nitroLayout`. */
 export type LayoutAPI = typeof globalThis.nitroLayout
 
@@ -323,6 +337,10 @@ export interface Natives {
   /** nitro-fluid's module, when the app has it: springs with a start velocity, stopped mid-flight, 3D turns. */
   readonly fluid?: FluidApi<NView> | undefined
   readonly layout: LayoutAPI
+  /** Undefined when the natives were made without a view controller to ask. */
+  readonly keyboard?: NKeyboard | undefined
+  /** Opens a link in the app that handles it (Nitro UI's `Linking.openURL`). */
+  openURL(url: string): void
   now(): number
   requestAnimationFrame(callback: (time: number) => void): number
   cancelAnimationFrame(id: number): void

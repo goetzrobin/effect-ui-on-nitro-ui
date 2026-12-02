@@ -23,7 +23,7 @@ import * as Effect from 'effect/Effect'
 import * as Exit from 'effect/Exit'
 import * as Scope from 'effect/Scope'
 
-import type { Rows } from '../Nitro.ts'
+import type { ListAnchor, Rows } from '../Nitro.ts'
 import type { ListItemDescriptor, NListView, NView } from '../nitro/types.ts'
 import type { NitroNode } from './node.ts'
 
@@ -60,6 +60,8 @@ export interface ListHooks {
 export interface ListController {
   readonly owner: NitroNode
   readonly setRows: (rows: Rows | undefined) => void
+  /** The row to keep in view. Sent after the rows, so the phone knows the row. */
+  readonly setAnchor: (anchor: ListAnchor | undefined) => void
   /** Sends the rows to the phone, if they changed since the last flush. */
   readonly flush: () => void
   readonly cells: () => Iterable<NitroNode>
@@ -82,6 +84,16 @@ export const makeListController = (owner: NitroNode, view: NListView, hooks: Lis
   let isPending = false
   let isClosed = false
   let sentEstimate: number | undefined
+  let anchor: ListAnchor | undefined
+  let sentAnchor: ListAnchor | undefined
+  const sameAnchor = (a: ListAnchor | undefined, b: ListAnchor | undefined): boolean =>
+    a === b ||
+    (a !== undefined && b !== undefined && a.id === b.id && (a.alignment ?? 0) === (b.alignment ?? 0) && a.turn === b.turn)
+  const sendAnchor = (): void => {
+    if (sameAnchor(anchor, sentAnchor)) return
+    sentAnchor = anchor
+    view.setAnchorItemId(anchor?.id, anchor?.alignment ?? 0)
+  }
   let versions = new Map<string, { readonly item: unknown; readonly version: number }>()
   /** Items the phone may ask for: the new snapshot's and, until it is applied, the old one's. */
   const entries = new Map<string, unknown>()
@@ -191,10 +203,16 @@ export const makeListController = (owner: NitroNode, view: NListView, hooks: Lis
       rows = next
       isDirty = true
     },
+    setAnchor: next => {
+      anchor = next
+    },
     flush: () => {
-      if (!isDirty || isClosed) return
-      isDirty = false
-      apply()
+      if (isClosed) return
+      if (isDirty) {
+        isDirty = false
+        apply()
+      }
+      sendAnchor()
     },
     cells: () => [...cells.values()].map(cell => cell.node),
     close: () => {

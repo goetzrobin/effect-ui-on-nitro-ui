@@ -62,6 +62,17 @@ React host config (`NitroRendererHostConfig.ts`) does, without React:
   is sent only when its `step` changes. See
   [SHADERS_AND_GAMES.md](SHADERS_AND_GAMES.md).
 
+- `longPress` uses UIKit's long press of half a second and fires once.
+  A view that also listens for `pressIn` has a long press with no delay
+  too, which takes the touch first; see `docs/CHAT.md`.
+- A list's `anchor` (`{ id, alignment, turn }`) is Nitro UI's
+  `setAnchorItemId`, sent after the snapshot that holds the row, and again
+  only when it changes. The phone drops it when the list is dragged; a
+  new `turn` sets it again.
+- `natives.keyboard` reads the keyboard inset from the window's view
+  controller and listens for its changes; `natives.openURL` opens a link
+  through Nitro UI's `Linking`.
+
 `natives.ts` makes the real views. Views come from
 `nitro-ui-renderer/hybrids`; the list, the recognisers and Liquid Glass are
 made with `NitroModules.getHybridClass`, the call Nitro UI's generated code
@@ -138,7 +149,7 @@ Swift one does not.
 
 ## What each screen should show
 
-The menu lists twelve screens. Back, top left, returns to it.
+The menu lists thirteen screens. Back, top left, returns to it.
 
 - **Counter.** A large number and Minus, Reset and Plus. Each press changes
   the number at once.
@@ -244,6 +255,14 @@ The menu lists twelve screens. Back, top left, returns to it.
   - Sheet: a panel at the bottom reading `Resting: low`. Flick it up or
     down; it rests at low, middle or full, whichever is nearest where the
     flick would land. Past either end it follows the finger less and less.
+- **Chat.** A conversation in the native list and a glass composer over
+  the keyboard. Send a question: it shows at once, three dots fade in
+  turn, then the reply streams in word by word as markdown (a heading,
+  bold, a numbered list with a nested list, a quote, inline code, a
+  link). Send turns into Stop while it comes; Stop ends the reply and the
+  line under it says `Stopped.` Scroll up while a reply streams: the list
+  stays put and Latest appears. Hold a message for half a second: it gets
+  a border. The details are in [CHAT.md](CHAT.md).
 
 ## Tests
 
@@ -257,12 +276,13 @@ bun run test        # every package, from the repository root
 bun run typecheck
 ```
 
-TESTCOUNT tests in `packages/effect-ui-nitro`: the host's operations, components on the fake phone, the list,
+195 tests in `packages/effect-ui-nitro`: the host's operations, components on the fake phone, the list,
 FrameBudget, the shader element, the tracking game's rules, sheets,
-context menus, the camera view, fluid motion, and every playground screen
-(Search runs on the note index's fake, System on nitro-system's fakes,
-Fluid on nitro-fluid's). 41 more in `packages/nitro-fluid` cover the
-motion math, the fake and the Effect service. The tests were written before the code, or checked by putting a
+context menus, the camera view, fluid motion, the Chat screen's markdown
+parser and RPC, and every playground screen (Search runs on the note
+index's fake, System on nitro-system's fakes, Fluid on nitro-fluid's).
+41 more in `packages/nitro-fluid` cover the motion math, the fake and the
+Effect service. The tests were written before the code, or checked by putting a
 defect in the code on purpose and watching them go red.
 
 In the app, `bun run bundle` builds the iOS bundle on Linux and

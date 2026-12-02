@@ -27,6 +27,7 @@ import type {
   NContextMenuAction,
   NGlassView,
   NLabel,
+  NKeyboard,
   NListView,
   NLongPressGestureRecognizer,
   NPanGestureRecognizer,
@@ -74,7 +75,26 @@ const makeSheet = (presenter: NSheetPresenter): NSheet => {
   }
 }
 
-export const makeNatives = (): Natives => {
+/** The parts of Nitro UI's `ViewController` the keyboard needs. */
+export interface KeyboardController {
+  readonly keyboardInset: number
+  addOnKeyboardInsetChangedListener(listener: (inset: number) => void): { remove(): void }
+}
+
+const makeKeyboard = (controller: KeyboardController): NKeyboard => {
+  const Keyboard = hybridClass<object>('renderer.Keyboard') as unknown as { dismiss(options?: object): Promise<void> }
+  return {
+    get inset() {
+      return controller.keyboardInset
+    },
+    onInsetChanged: listener => controller.addOnKeyboardInsetChangedListener(listener),
+    dismiss: () => {
+      Keyboard.dismiss({ animated: true }).catch(() => {})
+    },
+  }
+}
+
+export const makeNatives = (controller?: KeyboardController): Natives => {
   const ListView = hybridClass<NListView, [(apply: () => void) => void]>('renderer.ListView')
   const Tap = hybridClass<NTapGestureRecognizer>('renderer.TapGestureRecognizer')
   const LongPress = hybridClass<NLongPressGestureRecognizer>('renderer.LongPressGestureRecognizer')
@@ -89,6 +109,7 @@ export const makeNatives = (): Natives => {
   // One of each is enough; made on first use.
   let presenter: NSheetPresenter | undefined
   let menus: NContextMenu | undefined
+  const Linking = optionalClass<object>('core.Linking') as unknown as { openURL(url: string): Promise<void> } | undefined
   return {
     createView: () => Application.createView() as unknown as NContainerView,
     createLabel: () => new Label() as unknown as NLabel,
@@ -116,6 +137,11 @@ export const makeNatives = (): Natives => {
     createPan: () => new Pan(),
     fluid: Fluid === undefined ? undefined : new Fluid(),
     layout: globalThis.nitroLayout,
+    keyboard: controller === undefined ? undefined : makeKeyboard(controller),
+    openURL: url => {
+      if (Linking === undefined) console.error(`No Linking module to open ${url}`)
+      else Linking.openURL(url).catch(() => console.error(`No app opened ${url}`))
+    },
     now: () => performance.now(),
     requestAnimationFrame: callback => requestAnimationFrame(callback),
     cancelAnimationFrame: id => cancelAnimationFrame(id),

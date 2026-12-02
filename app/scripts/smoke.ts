@@ -77,6 +77,10 @@ const classes: Record<string, unknown> = {
   'renderer.ViewController': madeBy(() => ({
     view: controllers++ === 0 ? phone.root : phone.createView(),
     addOnSizeChangedListener: () => ({ remove: () => {} }),
+    get keyboardInset() {
+      return phone.keyboard.inset
+    },
+    addOnKeyboardInsetChangedListener: (listener: (inset: number) => void) => phone.keyboard.onInsetChanged(listener),
   })),
   'renderer.Window': madeBy(() => ({})),
   'shader.ShaderView': Object.assign(
@@ -166,7 +170,7 @@ try {
   registerRoot?.({})
   await wait(200)
   const screen = () => phone.root.allText()
-  check('the menu is drawn', ['Counter', 'Typing', 'Native list', 'Touch', 'Frame budget', 'Search', 'Glass', 'Shaders', 'Breathing', 'Tracking', 'System', 'Fluid'].every(title => screen().includes(title)))
+  check('the menu is drawn', ['Counter', 'Typing', 'Native list', 'Touch', 'Frame budget', 'Search', 'Glass', 'Shaders', 'Breathing', 'Tracking', 'System', 'Fluid', 'Chat'].every(title => screen().includes(title)))
   await press('Counter')
   check('Counter opens', screen().includes('0') && screen().includes('Plus'))
   await press('Plus')
@@ -247,6 +251,22 @@ try {
   check('system, no camera is said', screen().includes('No camera here. The simulator has none.'))
   await press('Back')
   check('system, leaving dismisses the sheet', sheets.size === 0)
+  await press('Chat')
+  check('chat opens with an empty conversation', await waitFor(() => screen().includes('Ask about training, recovery or the week ahead.')))
+  const field = phone.views.find(view => view.kind === 'TextInput' && hasRoot(view))
+  field?.type('How do I recover?')
+  await wait(50)
+  await press('Send')
+  // A list's rows live in its cells, which the fake keeps beside the list.
+  const rows = () =>
+    phone.views.filter(view => view.kind === 'ListView' && hasRoot(view)).flatMap(list => list.visibleCells().flatMap(cell => cell.allText()))
+  check('chat shows the message at once', await waitFor(() => rows().includes('How do I recover?')))
+  check('chat offers Stop while the reply comes', screen().includes('Stop'))
+  check(
+    'chat streams the reply as markdown',
+    await waitFor(() => rows().includes('A recovery day') && rows().join('').includes('Rest is part of training, not a break from it.'), 10_000),
+  )
+  check('chat ends the reply', await waitFor(() => screen().includes('Send'), 10_000))
   const errors = logged.filter(line => line.startsWith('error') || line.startsWith('warn'))
   check(`no errors or warnings logged${errors.length > 0 ? `: ${errors.join(' | ')}` : ''}`, errors.length === 0)
 } catch (error) {

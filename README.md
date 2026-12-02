@@ -50,7 +50,7 @@ of running on the main thread.
 ## The layers
 
 ```
-app/                        the playground app: twelve screens written in Effect UI
+app/                        the playground app: thirteen screens written in Effect UI
   │
 packages/effect-ui-nitro    the host: Effect UI's calls turned into UIKit calls
   ├── NitroHost.ts            create, insert, remove, set props, touch, layout
@@ -322,7 +322,7 @@ it is, still has to be measured on a Mac. See
 
 ## Try it
 
-### The twelve screens
+### The thirteen screens
 
 The menu lists them. Back, top left, returns to the menu.
 
@@ -340,6 +340,7 @@ The menu lists them. Back, top left, returns to the menu.
 | Tracking | Follow the flashing dots for 8 seconds, then tap them. Watch the dropped frames. |
 | System | Open the sheet and drag it between heights; long-press the card; Listen and speak; pick a file and read it; allow the camera and take a photo (a phone only). |
 | Fluid | Throw a card, catch one in flight, flip the card, flick the sheet. See [docs/FLUID.md](docs/FLUID.md). |
+| Chat | Send a question. The reply streams in word by word as markdown. Press Stop mid reply; scroll up while it streams and press Latest. See [docs/CHAT.md](docs/CHAT.md). |
 
 The exact text each screen shows is in
 [docs/HOW_IT_WORKS.md](docs/HOW_IT_WORKS.md#what-each-screen-should-show).

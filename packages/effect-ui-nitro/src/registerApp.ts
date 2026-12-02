@@ -41,7 +41,7 @@ export const registerApp = <Name extends string, Props, Model, Msg, Events, R, E
   Application.registerRoot(scene => {
     const controller = new ViewController()
     controller.view.setBackgroundColor(0xffffffff)
-    const natives = makeNatives()
+    const natives = makeNatives(controller)
     const main = Layer.effectDiscard(
       mountEffect(component, typeof props === 'function' ? (props as (natives: Natives) => Props)(natives) : props, {
         natives,
