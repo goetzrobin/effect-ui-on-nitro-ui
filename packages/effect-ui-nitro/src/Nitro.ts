@@ -34,6 +34,7 @@ import type { LayoutStyleProps } from './vendor/nitro-ui/LayoutStyleProps.ts'
 import type { StyleProps } from './vendor/nitro-ui/StyleProps.ts'
 import type { NitroNode } from './internal/node.ts'
 import type { FluidTransform } from 'nitro-fluid/types'
+import type { ChatMessageInput } from 'nitro-chat-view/wire'
 
 export type { NitroNode }
 
@@ -175,6 +176,32 @@ export interface ListProps extends ViewProps {
   readonly anchor?: ListAnchor | undefined
 }
 
+/**
+ * A message in a `chatView`: the markdown parser's blocks, so the view
+ * draws markdown natively. Keep settled blocks as the same objects between
+ * draws (the streaming parser does): the host then sends only the tail.
+ */
+export type ChatViewMessage = ChatMessageInput
+
+/**
+ * A whole chat screen drawn natively by `nitro-chat-view`: the transcript,
+ * the thinking row, the composer and its ride on the keyboard. JavaScript
+ * sends messages and props, and gets events; scrolling and keyboard motion
+ * never call it. Without the module the host shows a plain view.
+ */
+export interface ChatViewProps extends ViewProps {
+  readonly messages?: ReadonlyArray<ChatViewMessage> | undefined
+  /** A reply is streaming: Send becomes Stop. */
+  readonly isStreaming?: boolean | undefined
+  /** The composer's text. The view sets it when it differs from what is typed there. */
+  readonly composerText?: string | undefined
+  readonly placeholder?: string | undefined
+  readonly showsMic?: boolean | undefined
+  readonly showsAttach?: boolean | undefined
+  /** A short line over the composer. Empty hides it. */
+  readonly notice?: string | undefined
+}
+
 /** A height a sheet can rest at: UIKit's `medium` or `large`, or a number of points. */
 export type SheetDetent = 'medium' | 'large' | number
 
@@ -218,6 +245,7 @@ export interface TagOptions {
   readonly list: { readonly style: Look; readonly props: ListProps }
   readonly sheet: { readonly style: Look; readonly props: SheetProps }
   readonly camera: { readonly style: Look; readonly props: CameraProps }
+  readonly chatView: { readonly style: Look; readonly props: ChatViewProps }
 }
 
 // FLUID MOTION
@@ -350,13 +378,30 @@ export interface ListEvents {
   readonly rowEvent: unknown
 }
 
+/** What a `chatView` sends. */
+export interface ChatViewEvents {
+  /** Send was pressed, with the composer's text. The view does not clear it: set `composerText`. */
+  readonly send: TextPayload
+  readonly changeText: TextPayload
+  readonly micPressed: {}
+  readonly attachPressed: {}
+  readonly stopPressed: {}
+  readonly linkPressed: { readonly url: string }
+  /** An action from a message's menu: `copy` (already on the pasteboard) or `reply`. */
+  readonly contextAction: { readonly id: string; readonly action: string }
+  /** The newest content went out of view (`false`) or came back (`true`). */
+  readonly scrolledAway: { readonly isAtBottom: boolean }
+}
+
 export type EventsOf<K extends string> = K extends 'textInput'
   ? TextInputEvents
   : K extends 'list'
     ? ListEvents
     : K extends 'sheet'
       ? SheetEvents
-      : Events
+      : K extends 'chatView'
+        ? ChatViewEvents
+        : Events
 
 // THE HOST SERVICE
 
@@ -566,7 +611,7 @@ export class TextElement<
 
 export const layoutTags = ['view', 'pressable', 'scrollView', 'glass', 'shader', 'sheet'] as const
 export const textParents = ['text'] as const
-export const voidTags = ['textInput', 'list', 'camera'] as const
+export const voidTags = ['textInput', 'list', 'camera', 'chatView'] as const
 
 export type LayoutTag = (typeof layoutTags)[number]
 export type TextParentTag = (typeof textParents)[number]

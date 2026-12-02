@@ -234,6 +234,35 @@ export interface NShaderView extends NView {
   setPhaseTarget(target: number, seconds: number): void
 }
 
+/** What the native chat view tells JavaScript. Fields an event does not use are empty. See `nitro-chat-view`. */
+export interface NChatViewEvent {
+  readonly kind: 'send' | 'changeText' | 'micPressed' | 'attachPressed' | 'stopPressed' | 'linkPressed' | 'contextAction' | 'scrolledAway'
+  readonly text: string
+  readonly id: string
+  readonly action: string
+  readonly url: string
+  readonly isAtBottom: boolean
+}
+
+/**
+ * `nitro-chat-view`'s view: a whole chat screen drawn natively. Messages go
+ * in as JSON in the format of `nitro-chat-view/wire`; events come out
+ * through one listener.
+ */
+export interface NChatView extends NView {
+  placeholder: string
+  showsMic: boolean
+  showsAttach: boolean
+  isStreaming: boolean
+  notice: string
+  setMessages(json: string): void
+  setMessage(id: string, json: string): void
+  appendToMessage(id: string, json: string): void
+  setComposerText(text: string): void
+  scrollToLatest(animated: boolean): void
+  setOnEvent(listener: (event: NChatViewEvent) => void): void
+}
+
 /**
  * How shaders are drawn on this phone:
  * - `gpu`: by `nitro-shader-view` on the GPU (Metal, or AGSL on Android 13 and later);
@@ -318,6 +347,8 @@ export interface Natives {
   /** Undefined when `nitro-shader-view` is not in the app. */
   createShaderView(): NShaderView | undefined
   readonly shaderSupport: ShaderSupport
+  /** Undefined when `nitro-chat-view` is not in the app. */
+  createChatView(): NChatView | undefined
   /** Undefined when `nitro-system` is not in the app. */
   createSheet(): NSheet | undefined
   /**

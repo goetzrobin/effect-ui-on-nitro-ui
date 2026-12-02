@@ -24,6 +24,7 @@
  * reaches their duration.
  */
 import { FakeFluid } from 'nitro-fluid/testing'
+import { applyOps, type ChatOp, type WireMessage } from 'nitro-chat-view/wire'
 
 import type {
   AnimationCurve,
@@ -33,6 +34,8 @@ import type {
   ListenerSubscription,
   NAnimator,
   NCameraView,
+  NChatView,
+  NChatViewEvent,
   NContainerView,
   NContextMenuAction,
   NGestureRecognizer,
@@ -72,6 +75,7 @@ export type FakeKind =
   | 'ShaderView'
   | 'SheetView'
   | 'CameraView'
+  | 'ChatView'
 
 /** A phase target a shader view was given, and the fake clock's time then. */
 export interface FakePhaseTarget {
@@ -421,6 +425,77 @@ export class FakeView
 }
 
 /** A spring. `startAnimation()` makes its changes at once. */
+/** A call the host made on a chat view, as the wire's ops and the two calls that are not about messages. */
+export type FakeChatCall = ChatOp | { readonly op: 'setComposerText'; readonly text: string } | { readonly op: 'scrollToLatest' }
+
+/**
+ * `nitro-chat-view`'s view on the fake phone. It records every call, keeps
+ * the messages the native view would show (with the wire's own `applyOps`),
+ * and lets a test act as the person: type, press Send, Mic, Attach, pick
+ * from a message's menu, tap a link, scroll away.
+ */
+export class FakeChatView extends FakeView implements NChatView {
+  override placeholder = 'Message'
+  showsMic = true
+  showsAttach = true
+  isStreaming = false
+  notice = ''
+  /** What the composer shows. */
+  composerText = ''
+  readonly calls: Array<FakeChatCall> = []
+  /** The messages the native view would show now. */
+  shown: ReadonlyArray<WireMessage> = []
+  private listener: ((event: NChatViewEvent) => void) | undefined
+
+  private apply(op: ChatOp): void {
+    this.calls.push(op)
+    this.shown = applyOps(this.shown, [op])
+  }
+
+  setMessages(json: string): void {
+    this.apply({ op: 'setMessages', json })
+  }
+  setMessage(id: string, json: string): void {
+    this.apply({ op: 'setMessage', id, json })
+  }
+  appendToMessage(id: string, json: string): void {
+    this.apply({ op: 'appendToMessage', id, json })
+  }
+  setComposerText(text: string): void {
+    this.calls.push({ op: 'setComposerText', text })
+    this.composerText = text
+  }
+  scrollToLatest(): void {
+    this.calls.push({ op: 'scrollToLatest' })
+  }
+  setOnEvent(listener: (event: NChatViewEvent) => void): void {
+    this.listener = listener
+  }
+
+  /** Whether the host listens to this view's events. */
+  get isListened(): boolean {
+    return this.listener !== undefined
+  }
+
+  /** The view sends an event, as the native side would. */
+  emit(kind: NChatViewEvent['kind'], fields: Partial<Omit<NChatViewEvent, 'kind'>> = {}): void {
+    if (this.listener === undefined) throw new Error(`#${this.id} ChatView has no event listener`)
+    this.listener({ kind, text: '', id: '', action: '', url: '', isAtBottom: false, ...fields })
+  }
+
+  /** The person types: the composer shows the text, and the view sends changeText. */
+  typeText(text: string): void {
+    this.composerText = text
+    this.emit('changeText', { text })
+  }
+
+  /** The person presses Send (or Stop, while streaming), as the native composer does. */
+  pressSend(): void {
+    if (this.isStreaming) this.emit('stopPressed')
+    else this.emit('send', { text: this.composerText })
+  }
+}
+
 export class FakeAnimator implements NAnimator {
   state: 'ready' | 'started' | 'stopped' = 'ready'
   constructor(
@@ -597,6 +672,8 @@ export type FakePhoneOptions = Readonly<{
   system?: boolean
   /** Whether the camera view has a camera behind it. Default false, as on the simulator. */
   camera?: boolean
+  /** Whether the app has nitro-chat-view's view. Default true. */
+  chat?: boolean
   /** Whether the app has nitro-fluid's module. Default true. */
   fluid?: boolean
   width?: number
@@ -623,7 +700,7 @@ export const makeFakePhone = (options: FakePhoneOptions = {}): FakePhone => {
     sheets: [] as Array<FakeSheet>,
     photos: [] as Array<FakePhoto>,
     make: (kind: FakeKind): FakeView => {
-      const view = new FakeView(phone as FakePhone, kind, ++ids)
+      const view = kind === 'ChatView' ? new FakeChatView(phone as FakePhone, kind, ++ids) : new FakeView(phone as FakePhone, kind, ++ids)
       views.push(view)
       phone.log.push(`#${view.id} ${kind} created`)
       return view
@@ -687,6 +764,7 @@ export const makeFakePhone = (options: FakePhoneOptions = {}): FakePhone => {
     glassSupported: options.glass !== false,
     createShaderView: () => ((options.shader ?? 'gpu') === 'none' ? undefined : phone.make('ShaderView')),
     shaderSupport: options.shader ?? 'gpu',
+    createChatView: () => (options.chat === false ? undefined : (phone.make('ChatView') as FakeChatView)),
     createSheet: () => {
       if (options.system === false) return undefined
       const sheet = new FakeSheet(phone, phone.make('SheetView'))
