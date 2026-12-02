@@ -40,8 +40,10 @@ The code is in `packages/effect-ui-nitro/playground/chat/`:
   thinking indicator: a short bar with a band of light moving across it
   and the word `Thinking`, drawn by the shader view. In an app without the
   shader view, three dots that fade in turn take its place.
-- **Latest.** A small button over the composer that shows when the end of
-  the conversation is out of view. Press it to scroll there.
+- **Latest.** A small button floating over the bottom of the list, just
+  above the composer. It fades in once the end of the conversation is more
+  than 120 points out of view, and out again within 40. Press it to scroll
+  there.
 - **Message menu.** Long-press a message for the system's context menu:
   Select (Deselect when it is selected) gives the message a border, and
   Reply puts the message, quoted with `> `, at the top of the field. In an
@@ -181,8 +183,8 @@ per frame.
    scroll, 8 points under the top. The space under it is left empty for
    the reply. The reply streams into that space and nothing moves.
 2. **While the reply streams**, the list does not follow it. If it grows
-   past the bottom, it goes on under the composer and Latest appears; you
-   read from the top.
+   past the bottom, it goes on under the composer and Latest appears once
+   it is 120 points past; you read from the top.
 3. **Your finger wins.** You can scroll at any time. A touch stops the
    smooth scroll where it is (it is UIKit's own animated scroll).
 4. **The keyboard.** The composer sits on the keyboard and moves with it,
@@ -195,8 +197,46 @@ per frame.
    content height, visible height, the space, the keyboard's cover, at the
    bottom or not, dragging or not): at most every 100 ms while it moves,
    once after it stops, and at once when "at the bottom" changes. The
-   screen takes only "at the bottom", for Latest, so scrolling draws
-   nothing.
+   screen decides from these whether Latest shows (below) and draws only
+   when that changes, so scrolling draws nothing.
+
+### Latest never moves the list
+
+Before December 2026 Latest was in the dock, above the composer, and was
+added and removed as "at the bottom" changed. Each time, the dock grew or
+shrank by its height, so the list got shorter or taller: what was on
+screen jumped, the space under a sent message changed with the list's
+height, and the new height could flip "at the bottom" back, which removed
+Latest again. On the simulator the chat jumped about. Now:
+
+- **Always there, out of the flow.** Latest is in `chat-body` with the
+  list, absolutely placed 8 points above the list's bottom edge and
+  centred. It is never added or removed: hidden, its opacity is 0 and it
+  takes no touches (`isUserInteractionEnabled` false). A Mount fades it in
+  and out over 0.18 s with `View.animate`. The scroll module moves it up
+  with the dock for the keyboard (`lift`), with the same transform, so it
+  stays just above the composer. It cannot be a child of the dock placed
+  above it: UIKit gives no touches to a view outside its parent's bounds.
+- **Near the end, with a band.** `Follow.watched` measures how far the end
+  of the messages is under the view. Latest shows past 120 points and
+  hides within 40; in between it stays as it was, so a list moving to and
+  fro near one line does not make it flicker.
+- **The reply space counts as the end.** While the space under a sent
+  message shows, the end of the messages is in view, so Latest is hidden.
+  After Send or Latest, the list is on its way to the end, so Latest stays
+  hidden until it gets there (for Send, once the new message is in and the
+  end is within 40) or a finger drags the list.
+
+Other things that could move the list, checked at the same time:
+
+| What | Moves the list? |
+|---|---|
+| Latest showing or hiding | It did; it is out of the flow now |
+| The first word replacing the thinking indicator | The indicator sits in a slot one body line (22 points) tall, so the row keeps its height. It was 20 (dots) or about 16 (shader) |
+| Each streaming word | Only the reply's row grows, inside the list; the space shrinks by as much while a message is pinned |
+| Send turning into Stop | No: both are 36 points tall |
+| The empty-chat line | 0 tall whenever there are rows |
+| The notice line, the attachment chip, the field growing | Yes, they change the dock's height and so the list's. They change only when you type, pick a file, press Mic or Send, never per word or per report. The module works the space out again from the list's new height |
 
 ### The space under the reply
 
@@ -237,7 +277,8 @@ tests, and `ios/ChatScrollMath.swift` does the same sums line for line.
 | Interactive dismissal | UIKit (`keyboardDismissMode = .interactive`); while a finger drags with the keyboard up, a display link reads the keyboard layout guide each frame and moves the dock and the inset |
 | Opening at the end | Swift: the list holds its end until a finger drags it, a pin or Latest |
 | Where the list is, at the bottom or not | Swift, reported to JavaScript at most every 100 ms |
-| Which message to pin, when Latest is pressed, whether Latest shows | JavaScript (`follow.ts`): one Message per Send, per press, per change of "at the bottom" |
+| Latest's place with the keyboard | Swift: the dock's transform, set on Latest too (`lift`) |
+| Which message to pin, when Latest is pressed, whether Latest shows | JavaScript (`follow.ts`): one Message per Send, per press, per change of whether Latest shows |
 
 ### How it reaches the views
 
@@ -255,8 +296,9 @@ longer uses the list's anchor.
 
 The screen hands over the views with a Mount (`ScrollChat` in `chat.ts`)
 on its root. The Mount finds `chat-list` and `chat-dock` (the view that
-holds Latest, the notice, the attachment chip and the composer) and calls
-`ChatScroller.attach`, an Effect service with a live layer
+holds the notice, the attachment chip and the composer) and calls
+`ChatScroller.attach`, then hands over `chat-latest` with `lift`.
+`ChatScroller` is an Effect service with a live layer
 (`nitro-chat-scroll/effect/live`), a `none` layer and a fake. The list is
 always in the tree, 0 tall with no rows, and the empty line keeps its
 slot, so Effect UI never swaps the dock or the list for another native
@@ -396,7 +438,12 @@ On the fake phone, in Node (`bun run test`):
   past the bottom; Latest after a drag scrolls to the end and hides;
   scrolling back down hides it; with the module the keyboard moves the
   dock, inset and offset together and the screen does not pad; without
-  it the screen pads from the inset.
+  it the screen pads from the inset. Latest is always in the tree, fades
+  in and out, is lifted with the dock, and the screen's layout is the
+  same whether it shows or not; it stays hidden after Send while the pin's
+  scroll is under way (the fake can hold an animated scroll until
+  `land()`) and while the reply space shows; it shows past 120 points and
+  hides within 40, with no flicker in between.
 - `chatConnections.test.ts`: the shader indicator with the shader view
   and the dots without it, also through the App; Mic filling the field
   from the fake speech stream, a second press, a refusal and Send while

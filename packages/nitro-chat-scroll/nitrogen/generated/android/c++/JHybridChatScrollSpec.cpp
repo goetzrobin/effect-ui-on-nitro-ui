@@ -34,6 +34,7 @@ namespace margelo::nitro::chatscroll {
       clazz.registerHybridProperty("handlesKeyboard", &JHybridChatScrollSpec::getHandlesKeyboard);
       clazz.registerHybridProperty("state", &JHybridChatScrollSpec::getState);
       clazz.registerHybridMethod("attach", &JHybridChatScrollSpec::attach);
+      clazz.registerHybridMethod("lift", &JHybridChatScrollSpec::lift);
       clazz.registerHybridMethod("detach", &JHybridChatScrollSpec::detach);
       clazz.registerHybridMethod("pin", &JHybridChatScrollSpec::pin);
       clazz.registerHybridMethod("scrollToBottom", &JHybridChatScrollSpec::scrollToBottom);
@@ -91,6 +92,10 @@ namespace margelo::nitro::chatscroll {
   void JHybridChatScrollSpec::attach(const jni::local_ref<margelo::nitro::renderer::JHybridViewSpecJavaPart>& list, const jni::local_ref<margelo::nitro::renderer::JHybridViewSpecJavaPart>& dock, const jni::local_ref<JChatScrollOptions>& options, const jni::local_ref<JCallback<margelo::nitro::chatscroll::JCallback_void_ChatScrollState::JavaPart>>& onChange) {
     static const auto __method = CxxPart::getClass()->getNonvirtualMethod<void(jni::alias_ref<margelo::nitro::renderer::JHybridViewSpecJavaPart> /* list */, jni::alias_ref<margelo::nitro::renderer::JHybridViewSpecJavaPart> /* dock */, jni::alias_ref<JChatScrollOptions> /* options */, jni::alias_ref<JCallback<margelo::nitro::chatscroll::JCallback_void_ChatScrollState::JavaPart>> /* onChange */)>("attach");
     __method(_javaPart, CxxPart::getClass(), list, dock, options, onChange);
+  }
+  void JHybridChatScrollSpec::lift(const jni::local_ref<margelo::nitro::renderer::JHybridViewSpecJavaPart>& view) {
+    static const auto __method = CxxPart::getClass()->getNonvirtualMethod<void(jni::alias_ref<margelo::nitro::renderer::JHybridViewSpecJavaPart> /* view */)>("lift");
+    __method(_javaPart, CxxPart::getClass(), view);
   }
   void JHybridChatScrollSpec::detach() {
     static const auto __method = CxxPart::getClass()->getNonvirtualMethod<void()>("detach");

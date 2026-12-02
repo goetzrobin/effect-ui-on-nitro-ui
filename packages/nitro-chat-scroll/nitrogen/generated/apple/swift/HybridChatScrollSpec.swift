@@ -19,6 +19,7 @@ public protocol HybridChatScrollSpec_protocol: HybridChatScrollSpec_base, Hybrid
 
   // Methods
   func attach(list: (any HybridViewSpec), dock: (any HybridViewSpec), options: ChatScrollOptions, onChange: any Callback<(/* state */ ChatScrollState), Void>) throws -> Void
+  func lift(view: (any HybridViewSpec)) throws -> Void
   func detach() throws -> Void
   func pin(itemId: String, index: Double) throws -> Void
   func scrollToBottom(animated: Bool) throws -> Void

@@ -42,6 +42,10 @@ final class HybridChatScroll: HybridChatScrollSpec {
     made.start()
   }
 
+  func lift(view: any HybridViewSpec) throws {
+    controller?.lift(view.view)
+  }
+
   func detach() throws {
     controller?.detach()
     controller = nil

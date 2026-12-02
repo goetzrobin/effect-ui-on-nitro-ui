@@ -10,7 +10,8 @@
 //    can sit at the top while its reply comes. The sums are in
 //    ChatScrollMath (and src/math.ts, where they are tested).
 //  - The dock moves up by `cover` with a transform. Nitro UI lays views out
-//    with bounds and center, so its layout never undoes the transform.
+//    with bounds and center, so its layout never undoes the transform. A
+//    lifted view (Latest, over the list) gets the same transform.
 //  - The keyboard: keyboardWillChangeFrame gives the end frame, the duration
 //    and the curve, and one UIView animation moves the dock, the inset and
 //    the offset together, in step with the keyboard. While a finger drags the
@@ -69,6 +70,8 @@ final class ChatScrollController: NSObject {
 
   private weak var scrollView: UIScrollView?
   private weak var dock: UIView?
+  /** A view over the list that moves up with the dock (Latest). */
+  private weak var lifted: UIView?
   private let options: ChatScrollOptions
   private let onChange: any Callback<(ChatScrollState), Void>
 
@@ -176,6 +179,8 @@ final class ChatScrollController: NSObject {
     scrollView.verticalScrollIndicatorInsets = indicators
     scrollView.alpha = 1
     dock?.transform = .identity
+    lifted?.transform = .identity
+    lifted = nil
   }
 
   // MARK: Calls from JavaScript
@@ -189,6 +194,12 @@ final class ChatScrollController: NSObject {
     DispatchQueue.main.async { [weak self] in
       self?.tryPinScroll()
     }
+  }
+
+  func lift(_ view: UIView) {
+    guard isAttached else { return }
+    lifted = view
+    view.transform = dock?.transform ?? .identity
   }
 
   func scrollToBottom(animated: Bool) {
@@ -402,7 +413,9 @@ final class ChatScrollController: NSObject {
                                       contentHeight: contentHeight, space: space)
     let changes = { [weak self] in
       guard let self, let scrollView = self.scrollView else { return }
-      self.dock?.transform = CGAffineTransform(translationX: 0, y: CGFloat(-next))
+      let lift = CGAffineTransform(translationX: 0, y: CGFloat(-next))
+      self.dock?.transform = lift
+      self.lifted?.transform = lift
       self.setBottomInset(on: scrollView)
       // While a finger drags the list, the offset is the finger's.
       if !isFingerOnList { self.setOffset(target, on: scrollView, animated: false) }

@@ -12,8 +12,8 @@
  * - Scrolling is native (`nitro-chat-scroll`, through the `ScrollChat`
  *   Mount): the list opens at its end; Send pins the sent message to the
  *   top and leaves room under it for the reply, which grows into that room
- *   while nothing moves; Latest shows when the end is out of view
- *   (`follow.ts`).
+ *   while nothing moves; Latest floats over the list, always there, and
+ *   fades in when the end is well out of view (`follow.ts`).
  * - With nitro-system's context menu (iOS), a long press on a message
  *   opens the menu: Select (or Deselect) and Reply, which quotes the
  *   message into the composer. Without it, UIKit's half-second long press
@@ -31,20 +31,21 @@
  *   module cannot (Android for now), the screen's bottom padding is the
  *   keyboard's inset, which Nitro UI reports on every frame.
  */
-import { Command, Mount, Subscription, UiSchema } from '@effect/ui'
+import { Command, Component, Mount, Subscription, UiSchema } from '@effect/ui'
 import { Effect, Queue, Schema, Stream } from 'effect'
 import { AsyncResult } from 'effect/reactivity'
 import { ChatScroller } from 'nitro-chat-scroll/effect'
 import { Speech } from 'nitro-system/effect'
 
 import * as Nitro from '../../src/Nitro.ts'
+import { AnimationCurve } from '../../src/nitro/types.ts'
 import { ShaderSupport } from '../breathing.ts'
 import * as Look from '../look.ts'
 import { AskMicrophone, fileSize, PickDocument, StopListening } from '../system.ts'
 import { thinkingIndicator } from '../thinking.ts'
 import { ChatHistory, OpenLink, SendChat, StreamReply } from './data.ts'
 import * as Follow from './follow.ts'
-import { Markdown, MarkdownEvents } from './markdownView.ts'
+import { BODY_LINE, Markdown, MarkdownEvents } from './markdownView.ts'
 import { attachmentLine, type ChatMessage } from './rpc.ts'
 import { thinkingDots } from './thinkingDots.ts'
 
@@ -126,9 +127,12 @@ export const MessageRow = Nitro.component({
             isUser
               ? h.text.testId(`text-${row.id}`).style({ fontSize: 16, lineHeight: 22, color }).children(row.text)
               : row.isWaiting
-                ? row.shader
-                  ? thinkingIndicator(h, { id: `thinking-${row.id}` })
-                  : thinkingDots(h, `thinking-${row.id}`)
+                ? // One line of reply text tall, so the first word does not change the row's height.
+                  h.view
+                    .layout({ height: BODY_LINE, justifyContent: 'center' })
+                    .children(
+                      row.shader ? thinkingIndicator(h, { id: `thinking-${row.id}` }) : thinkingDots(h, `thinking-${row.id}`),
+                    )
                 : Markdown(h, {
                     key: 'text',
                     props: { id: row.id, text: row.text, isStreaming: row.isStreaming, color },
@@ -334,10 +338,11 @@ const findNode = (node: Nitro.Node, id: string): Nitro.Node | undefined => {
 
 /**
  * Hands the list and the composer's dock to the scroll module
- * (`nitro-chat-scroll`) for as long as the screen is there. A new pin in the
- * args scrolls that message to the top; a new jump scrolls to the end. The
- * module's reports come back as `Scrolled`, only when `isAtBottom` changes,
- * so scrolling draws nothing.
+ * (`nitro-chat-scroll`) for as long as the screen is there, and Latest to
+ * be lifted with the dock for the keyboard. A new pin in the args scrolls
+ * that message to the top; a new jump scrolls to the end. The module's
+ * reports go through `Follow.watched` and come back as `Scrolled` only when
+ * Latest should show or hide, so scrolling draws nothing.
  */
 const ScrollChat = Mount.makeStream(
   'Chat/scroll',
@@ -349,16 +354,23 @@ const ScrollChat = Mount.makeStream(
         const scroller = yield* ChatScroller
         const list = findNode(node, 'chat-list')
         const dock = findNode(node, 'chat-dock')
+        const latest = findNode(node, 'chat-latest')
         const listView = list === undefined ? undefined : host.viewOf(list)
         const dockView = dock === undefined ? undefined : host.viewOf(dock)
+        const latestView = latest === undefined ? undefined : host.viewOf(latest)
         if (listView === undefined || dockView === undefined) return Stream.empty
         const handle = yield* scroller.attach(listView, dockView)
+        if (latestView !== undefined) yield* handle.lift(latestView)
         let before: Pick<Follow.Follow, 'pin' | 'jumps'> = first
+        let watch = Follow.watching
+        let contentHeight = 0
         const commands = changes.pipe(
           Stream.mapEffect(args =>
             Effect.gen(function* () {
               const { pin, jump } = Follow.commandsBetween(before, args)
               before = args
+              // The update has hidden Latest already; it stays hidden on the way.
+              if (pin !== undefined || jump) watch = Follow.headed(contentHeight, pin !== undefined)
               if (pin !== undefined) yield* handle.pin(pin.id, pin.index)
               if (jump) yield* handle.scrollToBottom(true)
             }),
@@ -366,9 +378,13 @@ const ScrollChat = Mount.makeStream(
           Stream.drain,
         )
         const reports = handle.changes.pipe(
-          Stream.map(state => state.isAtBottom),
-          Stream.changes,
-          Stream.map(isAtBottom => ChatMessages.Scrolled({ isAtBottom })),
+          Stream.map(state => {
+            contentHeight = state.contentHeight
+            const was = watch.isAtBottom
+            watch = Follow.watched(watch, state)
+            return watch.isAtBottom === was ? undefined : ChatMessages.Scrolled({ isAtBottom: watch.isAtBottom })
+          }),
+          Stream.filter(message => message !== undefined),
         )
         return Stream.make(ChatMessages.AttachedScroll({ handlesKeyboard: scroller.handlesKeyboard })).pipe(
           Stream.concat(Stream.merge(reports, commands)),
@@ -543,21 +559,27 @@ export const Chat = Nitro.component({
       .layout({ flex: 1, paddingBottom: h.props.bottomInset + (model.nativeKeyboard ? 0 : model.keyboardInset) })
       .onMount(ScrollChat({ pin: model.follow.pin, jumps: model.follow.jumps }))
       .children(
-        h.list
-          .testId('chat-list')
-          .layout({ flex: rows.length > 0 ? 1 : 0 })
-          .rows({ items: rows, key: row => row.id, row: MessageRow, estimatedHeight: 80 })
-          .on('rowEvent', event => {
-            const tagged = event as typeof RowEvent.Type
-            switch (tagged._tag) {
-              case 'Held':
-                return ChatMessages.HeldRow({ id: tagged.id })
-              case 'Chose':
-                return ChatMessages.ChoseRowAction({ id: tagged.id, action: tagged.action })
-              default:
-                return ChatMessages.OpenedLink({ href: tagged.href })
-            }
-          }),
+        // The list, and Latest floating over its bottom edge. Latest is out of
+        // the flex flow and always there, shown and hidden by its opacity, so
+        // it never changes the list's height (`latestButton`).
+        h.view.testId('chat-body').layout({ flex: rows.length > 0 ? 1 : 0 }).children(
+          h.list
+            .testId('chat-list')
+            .layout({ flex: 1 })
+            .rows({ items: rows, key: row => row.id, row: MessageRow, estimatedHeight: 80 })
+            .on('rowEvent', event => {
+              const tagged = event as typeof RowEvent.Type
+              switch (tagged._tag) {
+                case 'Held':
+                  return ChatMessages.HeldRow({ id: tagged.id })
+                case 'Chose':
+                  return ChatMessages.ChoseRowAction({ id: tagged.id, action: tagged.action })
+                default:
+                  return ChatMessages.OpenedLink({ href: tagged.href })
+              }
+            }),
+          latestButton(h, Follow.showsLatest(model.follow, rows.length)),
+        ),
         // Always there, empty and 0 tall beside rows: a child that comes and
         // goes would shift the dock to another native view.
         h.view
@@ -565,16 +587,6 @@ export const Chat = Nitro.component({
           .children(status),
         // The dock: the scroll module moves it up with the keyboard.
         h.view.testId('chat-dock').layout({ paddingHorizontal: 12, gap: 6 }).children(
-          Follow.showsLatest(model.follow, rows.length) &&
-            h.view.layout({ alignItems: 'center' }).children(
-              h.pressable
-                .testId('chat-latest')
-                .layout({ paddingVertical: 6, paddingHorizontal: 14, borderWidth: 1 })
-                .style({ background: Look.PAPER, borderColor: Look.LINE, cornerRadius: 16 })
-                .pressedStyle({ background: Look.WASH })
-                .on('press', ChatMessages.PressedLatest())
-                .children(h.text.style({ ...Look.small, color: Look.INK }).children('Latest')),
-            ),
           notice !== '' && h.text.testId('chat-notice').style(Look.small).children(notice),
           model.attachment !== null &&
             h.view
@@ -616,6 +628,45 @@ export const Chat = Nitro.component({
       )
   },
 })
+
+/**
+ * Fades Latest in and out with `View.animate`. Its opacity is the Mount's
+ * alone: the element's style starts it at 0 and never changes.
+ */
+const FadeLatest = Mount.make('Chat/fadeLatest', { args: { shows: Schema.Boolean } }, (node: Nitro.Node, first, changes) =>
+  Effect.gen(function* () {
+    const view = (yield* Nitro.Host).viewOf(node)
+    if (view === undefined) return Component.noop
+    view.opacity = first.shows ? 1 : 0
+    let shows = first.shows
+    yield* Stream.runForEach(changes, next =>
+      Effect.sync(() => {
+        if (next.shows === shows) return
+        shows = next.shows
+        view.animate(0.18, AnimationCurve.EaseOut, () => {
+          view.opacity = next.shows ? 1 : 0
+        }).startAnimation()
+      }),
+    )
+    return yield* Effect.never
+  }),
+)
+
+/**
+ * Latest: over the bottom of the list, centred, out of the flex flow. It is
+ * always in the tree; hidden, it is see-through and takes no touches. The
+ * scroll module lifts it with the dock for the keyboard.
+ */
+const latestButton = (h: Nitro.H<ChatMessages>, shows: boolean) =>
+  h.pressable
+    .testId('chat-latest')
+    .layout({ position: 'absolute', bottom: 8, alignSelf: 'center', paddingVertical: 6, paddingHorizontal: 14, borderWidth: 1 })
+    .style({ background: Look.PAPER, borderColor: Look.LINE, cornerRadius: 16, opacity: 0 })
+    .set({ isUserInteractionEnabled: shows })
+    .pressedStyle({ background: Look.WASH })
+    .onMount(FadeLatest({ shows }))
+    .on('press', ChatMessages.PressedLatest())
+    .children(h.text.style({ ...Look.small, color: Look.INK }).children('Latest'))
 
 const sendButton = (h: Nitro.H<ChatMessages>, id: string, text: string, message: ChatMessages, isOn: boolean) =>
   h.pressable

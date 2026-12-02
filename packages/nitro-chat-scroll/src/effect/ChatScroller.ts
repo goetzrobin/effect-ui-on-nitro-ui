@@ -20,6 +20,8 @@ export interface ChatScrollHandle {
   /** Scrolls the message to the top and leaves room for its reply. */
   readonly pin: (itemId: string, index: number) => Effect.Effect<void>
   readonly scrollToBottom: (animated?: boolean) => Effect.Effect<void>
+  /** Moves this view (over the list) up with the dock for the keyboard. */
+  readonly lift: (view: object) => Effect.Effect<void>
 }
 
 export interface ChatScrollerShape {
@@ -64,6 +66,10 @@ const make = (api: ChatScrollApi): ChatScrollerShape => {
             Effect.sync(() => {
               if (isMine()) api.scrollToBottom(animated)
             }),
+          lift: view =>
+            Effect.sync(() => {
+              if (isMine()) api.lift(view)
+            }),
         } satisfies ChatScrollHandle
       }),
   }
@@ -74,6 +80,7 @@ const none: ChatScrollApi = {
   handlesKeyboard: false,
   state: { offset: 0, contentHeight: 0, viewportHeight: 0, space: 0, cover: 0, isAtBottom: true, isDragging: false },
   attach: () => {},
+  lift: () => {},
   detach: () => {},
   pin: () => {},
   scrollToBottom: () => {},

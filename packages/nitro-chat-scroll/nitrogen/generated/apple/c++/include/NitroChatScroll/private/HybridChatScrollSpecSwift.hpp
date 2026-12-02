@@ -60,6 +60,7 @@ namespace margelo::nitro::chatscroll {
     ::NitroChatScroll::ChatScrollState getState();
     // Methods
     void attach(const ::NitroUIRenderer::HybridViewSpec_cxx& list, const ::NitroUIRenderer::HybridViewSpec_cxx& dock, const ::NitroChatScroll::ChatScrollOptions& options, const Callback<void(const ::NitroChatScroll::ChatScrollState&)>& onChange);
+    void lift(const ::NitroUIRenderer::HybridViewSpec_cxx& view);
     void detach();
     void pin(const swift::String& itemId, double index);
     void scrollToBottom(bool animated);
