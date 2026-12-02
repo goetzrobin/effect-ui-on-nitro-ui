@@ -70,7 +70,7 @@ describe('the playground', () => {
       Effect.gen(function* () {
         const { app } = yield* start()
         // The newer screens first, then the first seven, then Shaders.
-        const order = ['Chat', 'Fluid', 'Breathing', 'Tracking', 'System', 'Counter', 'Typing', 'NativeList', 'Touch', 'FrameBudget', 'Search', 'Glass', 'Shaders']
+        const order = ['Chat', 'NativeChat', 'Fluid', 'Breathing', 'Tracking', 'System', 'Counter', 'Typing', 'NativeList', 'Touch', 'FrameBudget', 'Search', 'Glass', 'Shaders']
         for (const screen of order) expect(app.has(`menu-${screen}`)).toBe(true)
         const items = order.map(screen => app.view(`menu-${screen}`))
         const list = items[0]!.parent!

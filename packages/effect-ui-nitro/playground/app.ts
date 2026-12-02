@@ -12,6 +12,7 @@ import { Schema } from 'effect'
 import * as Nitro from '../src/Nitro.ts'
 import { Breathing, ShaderSupport } from './breathing.ts'
 import { Chat, HOLD_MS } from './chat/chat.ts'
+import { NativeChat } from './chat/nativeChat.ts'
 import { Counter } from './counter.ts'
 import { Fluid } from './fluid.ts'
 import { FrameBudgetScreen } from './frameBudget.ts'
@@ -27,6 +28,7 @@ import { Typing } from './typing.ts'
 
 export const screens = [
   { screen: 'Chat', title: 'Chat', what: 'Replies streamed as markdown; speak a message or attach a file.' },
+  { screen: 'NativeChat', title: 'Native chat', what: 'The same chat in one native view: list, keyboard and composer.' },
   { screen: 'Fluid', title: 'Fluid', what: 'Throw, flip and snap: springs that keep the finger\'s speed.' },
   { screen: 'Breathing', title: 'Breathing', what: 'A shader orb that eases on its own; JavaScript acts once per phase.' },
   { screen: 'Tracking', title: 'Tracking', what: 'Follow the marked dots: JavaScript moves them every frame.' },
@@ -119,6 +121,8 @@ export const App = Nitro.component({
           return System(h, { props: { hasSheets: h.props.hasSheets } })
         case 'Fluid':
           return Fluid(h, {})
+        case 'NativeChat':
+          return NativeChat(h, {})
         case 'Chat':
           return Chat(h, {
             props: {

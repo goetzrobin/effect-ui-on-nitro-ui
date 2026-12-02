@@ -54,6 +54,7 @@ import { type FluidTransform, transform as wholeTransform, velocity as wholeVelo
 import { processColor } from './color.ts'
 import { NitroNode } from './internal/node.ts'
 import { type ListController, makeListController } from './internal/list.ts'
+import { CHAT_KEYS, type ChatDriver, plainChat, realChat } from './internal/chatView.ts'
 import { plainShader, realShader, SHADER_KEYS, type ShaderDriver } from './internal/shader.ts'
 import * as Nitro from './Nitro.ts'
 import {
@@ -69,6 +70,7 @@ import {
   type NSheetOptions,
   type NTapGestureRecognizer,
   type NTextInput,
+  type NChatView,
   type NView,
   type Natives,
   type Point,
@@ -199,6 +201,8 @@ export const makeHost = (natives: Natives, rootView: NView): NitroHostHandle => 
   const lists = new Map<NitroNode, ListController>()
   const listsToFlush = new Set<ListController>()
   const shaders = new Map<NitroNode, ShaderDriver>()
+  /** Weak: a released chat view keeps its driver (and what it showed) in case it is put back. */
+  const chats = new WeakMap<NitroNode, ChatDriver>()
   /** Sheets to present, or to send new options to, at commit. */
   const sheetsToSync = new Set<NitroNode>()
   /** Sheets whose subtree changed: each is laid out on its own, at the sheet's size. */
@@ -287,6 +291,7 @@ export const makeHost = (natives: Natives, rootView: NView): NitroHostHandle => 
     for (const subscription of node.subscriptions) subscription.remove()
     node.subscriptions = []
     if (shaders.delete(node)) stats.shaders = shaders.size
+    chats.get(node)?.release()
     node.menu?.remove()
     node.menu = undefined
     node.menuActions = undefined
@@ -316,6 +321,7 @@ export const makeHost = (natives: Natives, rootView: NView): NitroHostHandle => 
     if (!node.released) return
     node.released = false
     if (node.tag === 'textInput') listenToTextInput(node, node.view as NTextInput)
+    chats.get(node)?.listen()
     if (Object.keys(node.handlers).length > 0 || node.props[Nitro.DRAG] !== undefined) gestures.add(node)
     if (node.props[Nitro.CONTEXT_MENU] !== undefined) menus.add(node)
     if (node.sheet !== undefined) {
@@ -674,6 +680,11 @@ export const makeHost = (natives: Natives, rootView: NView): NitroHostHandle => 
       shader.set(name, value, previous)
       return
     }
+    const chat = chats.get(node)
+    if (chat !== undefined && CHAT_KEYS.includes(name)) {
+      chat.set(name, value, previous)
+      return
+    }
     switch (name) {
       case Nitro.LAYOUT: {
         const next = { ...DEFAULT_LAYOUT[node.tag], ...(value as LayoutStyleProps | undefined) }
@@ -803,6 +814,9 @@ export const makeHost = (natives: Natives, rootView: NView): NitroHostHandle => 
       case 'camera':
         // Without nitro-system, a plain view stands in, as glass does.
         return { view: natives.createCameraView() ?? natives.createView() }
+      case 'chatView':
+        // Without nitro-chat-view, a plain view stands in; the driver is made with the node, which its events need.
+        return { view: natives.createChatView() ?? natives.createView() }
       default:
         throw new Error(
           `effect-ui-nitro has no <${tag}>. It draws ${Nitro.layoutTags.join(', ')}, text, ${Nitro.voidTags.join(', ')}.`,
@@ -889,6 +903,10 @@ export const makeHost = (natives: Natives, rootView: NView): NitroHostHandle => 
         node.appliedLayout = defaults
       }
       if (tag === 'textInput') listenToTextInput(node, view as NTextInput)
+      if (tag === 'chatView') {
+        const isReal = (view as Partial<NChatView>).setOnEvent !== undefined
+        chats.set(node, isReal ? realChat(view as NChatView, (name, payload) => void fire(node, name, payload)) : plainChat)
+      }
       if (tag === 'list') lists.set(node, makeListController(node, view as NListView, listHooks))
       changed.add(node)
       return node

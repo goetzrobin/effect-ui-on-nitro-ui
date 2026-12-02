@@ -10,7 +10,8 @@
  * the call Nitro UI's generated code makes (`nitrogen/generated/shared/
  * javascript/ListView.cjs` and the others). Liquid Glass comes from
  * `nitro-ui-glass` the same way, when the app has it, and so do the
- * shader view from `nitro-shader-view` and sheets, context menus and the
+ * shader view from `nitro-shader-view`, the chat view from
+ * `nitro-chat-view`, and sheets, context menus and the
  * camera view from `nitro-system`, and `nitro-fluid`'s Fluid module.
  *
  * A sheet is a Nitro UI `ViewController`: the host draws into its view, and
@@ -23,6 +24,7 @@ import { Application, Label, ScrollView, ScrollViewContent, ViewController } fro
 import type {
   ListenerSubscription,
   NCameraView,
+  NChatView,
   NContainerView,
   NContextMenuAction,
   NGlassView,
@@ -103,6 +105,7 @@ export const makeNatives = (controller?: KeyboardController): Natives => {
   const Fluid = optionalClass<FluidApi<NView>>('fluid.Fluid')
   const LiquidGlass = optionalClass<object>('glass.LiquidGlass') as unknown as { readonly isSupported: boolean } | undefined
   const Shader = optionalClass<NShaderView>('shader.ShaderView') as (Constructor<NShaderView> & { readonly isGpu: boolean }) | undefined
+  const ChatView = optionalClass<NChatView>('chat.ChatView')
   const SheetPresenter = optionalClass<NSheetPresenter>('system.SheetPresenter')
   const ContextMenu = optionalClass<NContextMenu>('system.ContextMenu')
   const CameraView = optionalClass<NCameraView>('system.CameraView')
@@ -121,6 +124,7 @@ export const makeNatives = (controller?: KeyboardController): Natives => {
     glassSupported: LiquidGlass?.isSupported ?? false,
     createShaderView: () => (Shader === undefined ? undefined : new Shader()),
     shaderSupport: Shader === undefined ? 'none' : Shader.isGpu ? 'gpu' : 'plain',
+    createChatView: () => (ChatView === undefined ? undefined : new ChatView()),
     createSheet: () => {
       if (SheetPresenter === undefined) return undefined
       presenter ??= new SheetPresenter()

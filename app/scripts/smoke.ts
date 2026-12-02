@@ -12,7 +12,7 @@ import vm from 'node:vm'
 
 // The two files, not the `testing` index: the index loads the host, which needs the fake layout first.
 import { installFakeLayout } from 'effect-ui-nitro/testing/FakeLayout.ts'
-import { type FakeView, makeFakePhone } from 'effect-ui-nitro/testing/FakeNitro.ts'
+import { type FakeChatView, type FakeView, makeFakePhone } from 'effect-ui-nitro/testing/FakeNitro.ts'
 
 // Nitro UI's runtime replaces these globals, `console` and `process` too. Keep Node's own.
 const bundlePath = resolve(process.argv[2] ?? '.nitro/check/main.js')
@@ -96,6 +96,7 @@ const classes: Record<string, unknown> = {
     attach: (view: FakeView, actions: Array<any>, onSelect: (id: string) => void) => phone.attachContextMenu(view, actions, onSelect),
   })),
   'system.CameraView': madeBy(() => phone.createCameraView()!),
+  'chat.ChatView': madeBy(() => phone.createChatView()!),
   'system.Camera': madeBy(() => ({ isAvailable: false, requestPermission: () => Promise.resolve('denied') })),
   'system.SpeechRecognizer': madeBy(() => ({
     isAvailable: true,
@@ -170,7 +171,7 @@ try {
   registerRoot?.({})
   await wait(200)
   const screen = () => phone.root.allText()
-  check('the menu is drawn', ['Counter', 'Typing', 'Native list', 'Touch', 'Frame budget', 'Search', 'Glass', 'Shaders', 'Breathing', 'Tracking', 'System', 'Fluid', 'Chat'].every(title => screen().includes(title)))
+  check('the menu is drawn', ['Counter', 'Typing', 'Native list', 'Touch', 'Frame budget', 'Search', 'Glass', 'Shaders', 'Breathing', 'Tracking', 'System', 'Fluid', 'Chat', 'Native chat'].every(title => screen().includes(title)))
   await press('Counter')
   check('Counter opens', screen().includes('0') && screen().includes('Plus'))
   await press('Plus')
@@ -292,6 +293,22 @@ try {
   message?.menu?.onSelect('reply')
   await wait(50)
   check('chat, Reply in the context menu quotes the message', field?.text.startsWith('> ') === true)
+  await press('Back')
+  await press('Native chat')
+  // One native view draws the whole screen; the fake keeps the messages it would show.
+  const chat = phone.views.find(view => view.kind === 'ChatView' && hasRoot(view)) as FakeChatView | undefined
+  const said = () => (chat?.shown ?? []).map(each => each.blocks.map(block => ('runs' in block ? block.runs.map(run => run.t).join('') : '')).join('\n'))
+  check('native chat opens with the same conversation as Chat', await waitFor(() => said().includes('How do I recover?')))
+  chat?.typeText('Plan my week')
+  await wait(50)
+  chat?.pressSend()
+  check('native chat shows the message and clears the composer', await waitFor(() => said().includes('Plan my week')) && chat?.composerText === '')
+  check('native chat offers Stop while the reply comes', await waitFor(() => chat?.isStreaming === true))
+  check('native chat ends the reply', await waitFor(() => chat?.isStreaming === false, 10_000))
+  check(
+    'native chat sent the reply as tails, not the whole list each time',
+    (chat?.calls.filter(call => call.op === 'appendToMessage').length ?? 0) > 0 && (chat?.calls.filter(call => call.op === 'setMessages').length ?? 99) <= 4,
+  )
   const errors = logged.filter(line => line.startsWith('error') || line.startsWith('warn'))
   check(`no errors or warnings logged${errors.length > 0 ? `: ${errors.join(' | ')}` : ''}`, errors.length === 0)
 } catch (error) {

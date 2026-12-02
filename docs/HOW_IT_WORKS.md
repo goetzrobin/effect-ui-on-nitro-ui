@@ -62,6 +62,11 @@ React host config (`NitroRendererHostConfig.ts`) does, without React:
   is sent only when its `step` changes. See
   [SHADERS_AND_GAMES.md](SHADERS_AND_GAMES.md).
 
+- `chatView` makes `nitro-chat-view`'s view: a whole chat screen drawn
+  natively. Its `messages` go through the wire's `planChat`, so a reply
+  that grows sends only its tail; the view's one event listener becomes
+  the element's events. See [NATIVE_CHAT.md](NATIVE_CHAT.md).
+
 - `longPress` uses UIKit's long press of half a second and fires once.
   A view that also listens for `pressIn` has a long press with no delay
   too, which takes the touch first; see `docs/CHAT.md`.
@@ -283,15 +288,16 @@ bun run test        # every package, from the repository root
 bun run typecheck
 ```
 
-209 tests in `packages/effect-ui-nitro`: the host's operations, components on the fake phone, the list,
+228 tests in `packages/effect-ui-nitro`: the host's operations, components on the fake phone, the list,
 FrameBudget, the shader element, the tracking game's rules, sheets,
 context menus, the camera view, fluid motion, the Chat screen's markdown
 parser and RPC, Chat's links to the shader view, speech, files and the
-context menu, and every playground screen (Search runs on the note
+context menu, the `chatView` element and the Native chat screen, and every playground screen (Search runs on the note
 index's fake, System on nitro-system's fakes, Fluid on nitro-fluid's).
 More in the other packages: 50 in `nitro-note-index`, 41 in
 `nitro-fluid` (the motion math, the fake and the Effect service), 12 in
-`nitro-system` and 5 in `nitro-shader-view`. The tests were written before the code, or checked by putting a
+`nitro-system`, 5 in `nitro-shader-view` and 48 in `nitro-chat-view`
+(the message wire, and that its Swift and Kotlin read the same keys). The tests were written before the code, or checked by putting a
 defect in the code on purpose and watching them go red.
 
 In the app, `bun run bundle` builds the iOS bundle on Linux and
