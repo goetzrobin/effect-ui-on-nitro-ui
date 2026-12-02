@@ -20,6 +20,9 @@ public enum ChatViewEventKind: Int32, CaseIterable, Sendable, CustomStringConver
   case `linkpressed` = 5
   case `contextaction` = 6
   case `scrolledaway` = 7
+  case `askabout` = 8
+  case `attachmentspicked` = 9
+  case `attachmentremoved` = 10
 
   public static func fromRawValue(_ value: Int32) -> Self {
     return Self(rawValue: value)!
@@ -49,6 +52,12 @@ public extension ChatViewEventKind {
         self = .contextaction
       case "scrolledAway":
         self = .scrolledaway
+      case "askAbout":
+        self = .askabout
+      case "attachmentsPicked":
+        self = .attachmentspicked
+      case "attachmentRemoved":
+        self = .attachmentremoved
       default:
         return nil
     }
@@ -75,6 +84,12 @@ public extension ChatViewEventKind {
         return "contextAction"
       case .scrolledaway:
         return "scrolledAway"
+      case .askabout:
+        return "askAbout"
+      case .attachmentspicked:
+        return "attachmentsPicked"
+      case .attachmentremoved:
+        return "attachmentRemoved"
     }
   }
 

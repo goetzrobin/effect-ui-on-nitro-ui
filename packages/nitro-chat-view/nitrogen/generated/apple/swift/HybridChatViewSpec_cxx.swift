@@ -217,6 +217,15 @@ public final class HybridChatViewSpec_cxx: HybridViewSpec_cxx {
     }
   }
 
+  public final func setComposerAttachments(json: String) -> bridge.Result_void {
+    do {
+      try __implementation.setComposerAttachments(json: json)
+      return bridge.Result_void.withValue()
+    } catch {
+      return bridge.Result_void.withError(error.toCpp())
+    }
+  }
+
   public final func scrollToLatest(animated: Bool) -> bridge.Result_void {
     do {
       try __implementation.scrollToLatest(animated: animated)

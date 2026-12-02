@@ -38,6 +38,10 @@ private constructor(
 
   override fun setComposerText(text: String) = surface.setComposerText(text)
 
+  override fun setComposerAttachments(json: String) {
+    ChatWire.attachments(json)?.let { surface.setComposerAttachments(it) }
+  }
+
   override fun scrollToLatest(animated: Boolean) = surface.scrollToLatest(animated)
 
   override fun setOnEvent(listener: Callback<(event: ChatViewEvent) -> Unit>) {

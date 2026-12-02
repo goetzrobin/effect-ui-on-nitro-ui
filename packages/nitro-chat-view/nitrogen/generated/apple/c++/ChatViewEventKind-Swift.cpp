@@ -25,6 +25,9 @@ namespace margelo::nitro {
       case hashString("linkPressed"): return ::NitroChatView::ChatViewEventKind::fromRawValue(5);
       case hashString("contextAction"): return ::NitroChatView::ChatViewEventKind::fromRawValue(6);
       case hashString("scrolledAway"): return ::NitroChatView::ChatViewEventKind::fromRawValue(7);
+      case hashString("askAbout"): return ::NitroChatView::ChatViewEventKind::fromRawValue(8);
+      case hashString("attachmentsPicked"): return ::NitroChatView::ChatViewEventKind::fromRawValue(9);
+      case hashString("attachmentRemoved"): return ::NitroChatView::ChatViewEventKind::fromRawValue(10);
       default: [[unlikely]]
         throw std::invalid_argument("Cannot convert \"" + string + "\" to enum ChatViewEventKind - invalid value!");
     }
@@ -40,6 +43,9 @@ namespace margelo::nitro {
       case 5: return createJSIString<"linkPressed">(runtime);
       case 6: return createJSIString<"contextAction">(runtime);
       case 7: return createJSIString<"scrolledAway">(runtime);
+      case 8: return createJSIString<"askAbout">(runtime);
+      case 9: return createJSIString<"attachmentsPicked">(runtime);
+      case 10: return createJSIString<"attachmentRemoved">(runtime);
       default: [[unlikely]]
         throw std::invalid_argument("Cannot convert ChatViewEventKind to JS - invalid value: " + std::to_string(value.getRawValue()) + "!");
     }
@@ -57,6 +63,9 @@ namespace margelo::nitro {
       case hashString("linkPressed"): return true;
       case hashString("contextAction"): return true;
       case hashString("scrolledAway"): return true;
+      case hashString("askAbout"): return true;
+      case hashString("attachmentsPicked"): return true;
+      case hashString("attachmentRemoved"): return true;
       default: return false;
     }
   }

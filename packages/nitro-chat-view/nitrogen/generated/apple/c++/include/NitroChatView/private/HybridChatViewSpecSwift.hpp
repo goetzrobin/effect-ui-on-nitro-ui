@@ -71,6 +71,7 @@ namespace margelo::nitro::chat {
     void setMessage(const swift::String& id, const swift::String& json);
     void appendToMessage(const swift::String& id, const swift::String& json);
     void setComposerText(const swift::String& text);
+    void setComposerAttachments(const swift::String& json);
     void scrollToLatest(bool animated);
     void setOnEvent(const Callback<void(const ::NitroChatView::ChatViewEvent&)>& listener);
     // Constructor

@@ -20,6 +20,13 @@
 //  - The keyboard moves the composer through the layout guide. If the
 //    newest content was in view before the keyboard moved, the offset
 //    moves with it, inside the same animation, so it stays in view.
+//  - The latest button shows when the latest content, reply room included,
+//    is more than 120 points away and hides within 40 (ChatScrollMath);
+//    never while the sent message scrolls to the top.
+//
+//  The surface also presents what the cells and the composer ask for: the
+//  photo picker and the camera (ChatAttachmentPicker), Quick Look over a
+//  message's attachments, and the share sheet for a reply.
 //
 //  Every call from JavaScript arrives on the main thread. UIKit calls that
 //  can raise an Objective-C exception (duplicate ids in a snapshot,
@@ -47,6 +54,8 @@ final class ChatSurface: UIView, UICollectionViewDelegate {
   private var dataSource: UICollectionViewDiffableDataSource<Int, String>!
   private let noticeLabel = UILabel()
   private let latestButton = UIButton(type: .system)
+  private let picker = ChatAttachmentPicker()
+  private let preview = ChatPreview()
 
   private var order: [String] = []
   private var messages: [String: WireMessage] = [:]
@@ -133,8 +142,12 @@ final class ChatSurface: UIView, UICollectionViewDelegate {
     composer.onSend = { [weak self] text in self?.emit(.send, text: text) }
     composer.onChange = { [weak self] text in self?.emit(.changetext, text: text) }
     composer.onMic = { [weak self] in self?.emit(.micpressed) }
-    composer.onAttach = { [weak self] in self?.emit(.attachpressed) }
+    composer.onAttachSource = { [weak self] source in self?.attach(from: source) }
+    composer.onRemoveAttachment = { [weak self] id in self?.emit(.attachmentremoved, id: id) }
     composer.onStop = { [weak self] in self?.emit(.stoppressed) }
+    picker.onPicked = { [weak self] attachments in
+      self?.emit(.attachmentspicked, text: ChatWire.json(attachments))
+    }
   }
 
   required init?(coder: NSCoder) {
@@ -217,9 +230,54 @@ final class ChatSurface: UIView, UICollectionViewDelegate {
     cell.configure(message)
     cell.onAction = { [weak self] id, action in self?.emit(.contextaction, id: id, action: action) }
     cell.onLink = { [weak self] url in self?.emit(.linkpressed, url: url) }
+    cell.onAsk = { [weak self] id, text in self?.emit(.askabout, text: text, id: id) }
+    cell.onShare = { [weak self] text, button in self?.share(text, from: button) }
+    cell.onOpenAttachment = { [weak self] attachment, all in
+      guard let self, let presenter = self.presenter() else { return }
+      self.preview.show(attachment, among: all, from: presenter)
+    }
+  }
+
+  // MARK: Presenting
+
+  /// The view controller to present pickers and sheets from: the top of this view's window.
+  private func presenter() -> UIViewController? {
+    var top = window?.rootViewController
+    while let presented = top?.presentedViewController, presented.isBeingDismissed == false {
+      top = presented
+    }
+    return top
+  }
+
+  /// Photos and the camera are picked here; Files goes to JavaScript, which opens nitro-system's document picker.
+  private func attach(from source: String) {
+    switch source {
+    case "photos":
+      guard let presenter = presenter() else { return }
+      picker.pickPhotos(from: presenter)
+    case "camera":
+      guard ChatAttachmentPicker.canUseCamera, let presenter = presenter() else { return }
+      picker.takePhoto(from: presenter)
+    default:
+      emit(.attachpressed, action: "files")
+    }
+  }
+
+  private func share(_ text: String, from button: UIView) {
+    guard text.isEmpty == false, let presenter = presenter() else { return }
+    let sheet = UIActivityViewController(activityItems: [text], applicationActivities: nil)
+    // On iPad the sheet is a popover and needs an anchor, or UIKit raises an exception.
+    sheet.popoverPresentationController?.sourceView = button
+    sheet.popoverPresentationController?.sourceRect = button.bounds
+    presenter.present(sheet, animated: true)
   }
 
   // MARK: From JavaScript
+
+  func setComposerAttachments(_ list: [WireAttachment]) {
+    composer.setAttachments(list)
+    setNeedsLayout()
+  }
 
   func setNotice(_ text: String) {
     guard noticeLabel.text != text else { return }
