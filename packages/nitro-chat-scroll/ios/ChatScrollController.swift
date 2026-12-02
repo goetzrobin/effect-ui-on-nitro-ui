@@ -225,11 +225,15 @@ final class ChatScrollController: NSObject {
   }
 
   private func offsetChanged() {
+    // Bounds KVO may not fire when Nitro UI sets the list's frame; a new
+    // height is noticed here too, on the next move.
+    boundsChanged()
     scheduleReport()
   }
 
   private func contentChanged() {
     guard isAttached, let scrollView, !isApplying else { return }
+    boundsChanged()
     updateSpace()
     if isPinScrollWaiting { tryPinScroll() }
     if isHoldingBottom && !scrollView.isDragging { holdBottom() }
@@ -250,11 +254,12 @@ final class ChatScrollController: NSObject {
     guard height.isFinite, abs(height - listHeight) >= 0.5 else { return }
     let old = listHeight
     listHeight = height
+    updateSpace()
     if isHoldingBottom {
-      contentChanged()
+      holdBottom()
+      scheduleReport()
       return
     }
-    updateSpace()
     // The list got shorter or taller (the composer grew or shrank): keep what
     // was at the bottom of the viewport there, as for the keyboard.
     if old > 0 && !scrollView.isDragging && !scrollView.isDecelerating {
