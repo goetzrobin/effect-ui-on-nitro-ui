@@ -8,12 +8,21 @@
  * what it already shows, so typing is not disturbed. Without nitro-chat-view the host stands in a plain
  * view and the props go nowhere.
  */
-import { planChat, type ChatMessageInput } from 'nitro-chat-view/wire'
+import { type ChatAttachment, type ChatMessageInput, composerAttachmentsJson, planChat, readPickedAttachments } from 'nitro-chat-view/wire'
 
 import type { NChatView, NChatViewEvent } from '../nitro/types.ts'
 
 /** Props of a `chatView` element the host hands to the driver. */
-export const CHAT_KEYS: ReadonlyArray<string> = ['messages', 'isStreaming', 'composerText', 'placeholder', 'showsMic', 'showsAttach', 'notice']
+export const CHAT_KEYS: ReadonlyArray<string> = [
+  'messages',
+  'isStreaming',
+  'composerText',
+  'composerAttachments',
+  'placeholder',
+  'showsMic',
+  'showsAttach',
+  'notice',
+]
 
 export interface ChatDriver {
   readonly set: (name: string, value: unknown, previous: unknown) => void
@@ -35,6 +44,14 @@ export const eventPayload = (event: NChatViewEvent): { readonly name: string; re
       return { name: event.kind, payload: { id: event.id, action: event.action } }
     case 'scrolledAway':
       return { name: event.kind, payload: { isAtBottom: event.isAtBottom } }
+    case 'attachPressed':
+      return { name: event.kind, payload: { source: event.action } }
+    case 'askAbout':
+      return { name: event.kind, payload: { id: event.id, text: event.text } }
+    case 'attachmentsPicked':
+      return { name: event.kind, payload: { attachments: readPickedAttachments(event.text) } }
+    case 'attachmentRemoved':
+      return { name: event.kind, payload: { id: event.id } }
     default:
       return { name: event.kind, payload: {} }
   }
@@ -65,6 +82,9 @@ export const realChat = (view: NChatView, fire: (name: string, payload: unknown)
         case 'composerText':
           // The host calls this only when the prop changed; the view itself keeps text it already shows.
           view.setComposerText((value as string | undefined) ?? '')
+          return
+        case 'composerAttachments':
+          view.setComposerAttachments(composerAttachmentsJson((value as ReadonlyArray<ChatAttachment> | undefined) ?? []))
           return
         case 'isStreaming':
           view.isStreaming = (value as boolean | undefined) ?? false

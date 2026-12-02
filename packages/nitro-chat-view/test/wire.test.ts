@@ -15,6 +15,7 @@ import {
   type ChatMessageInput,
   type MdBlock,
   planChat,
+  readPickedAttachments,
   toWireBlock,
   toWireMessage,
   type WireMessage,
@@ -165,5 +166,49 @@ describe('applyOps, the native side in TypeScript', () => {
   it('ignores a call for a message it does not have', () => {
     const shown = applyOps([], [{ op: 'setMessage', id: 'nope', json: JSON.stringify(toWireMessage(message('nope', []))) }])
     expect(shown).toEqual([])
+  })
+})
+
+describe('attachments and feedback', () => {
+  const photo = { id: 'a1', kind: 'image' as const, name: 'IMG_1.jpg', size: 2048, uri: 'file:///tmp/IMG_1.jpg', width: 400, height: 300 }
+  const plan = { id: 'a2', kind: 'file' as const, name: 'Plan.pdf', size: 1536, uri: 'file:///tmp/Plan.pdf' }
+
+  it('a message carries its attachments as att, with an image size as w and h, and its feedback as fb', () => {
+    const wire = toWireMessage(message('u1', [p('b0', 'Look')], { role: 'user', attachments: [photo, plan] }))
+    expect(wire.att).toEqual([
+      { id: 'a1', kind: 'image', name: 'IMG_1.jpg', size: 2048, uri: 'file:///tmp/IMG_1.jpg', w: 400, h: 300 },
+      { id: 'a2', kind: 'file', name: 'Plan.pdf', size: 1536, uri: 'file:///tmp/Plan.pdf' },
+    ])
+    expect(toWireMessage(message('r1', [], { feedback: 'good' })).fb).toBe('good')
+  })
+
+  it('leaves att and fb out when there are none', () => {
+    const json = JSON.stringify(toWireMessage(message('r1', [p('b0', 'Hi')], { attachments: [] })))
+    expect(json).not.toContain('"att"')
+    expect(json).not.toContain('"fb"')
+  })
+
+  it('a change of feedback sends the whole message, not a tail', () => {
+    const blocks = [p('b0', 'Rest'), p('b1', 'Sleep')]
+    const before = [message('r1', blocks)]
+    const after = [message('r1', blocks, { feedback: 'bad' })]
+    const ops = planChat(before, after)
+    expect(ops.map(op => op.op)).toEqual(['setMessage'])
+    expect(applyOps(applyOps([], planChat(undefined, before)), ops)[0]!.fb).toBe('bad')
+  })
+
+  it('the same attachments array sends nothing; a new one sends the message', () => {
+    const blocks = [p('b0', 'Look')]
+    const attachments = [photo]
+    const before = [message('u1', blocks, { role: 'user', attachments })]
+    expect(planChat(before, [message('u1', blocks, { role: 'user', attachments })])).toEqual([])
+    expect(planChat(before, [message('u1', blocks, { role: 'user', attachments: [photo, plan] })]).map(op => op.op)).toEqual(['setMessage'])
+  })
+
+  it('reads picked attachments from the event, and nothing from text it cannot read', () => {
+    const json = JSON.stringify([{ id: 'a1', kind: 'image', name: 'IMG_1.jpg', size: 2048, uri: 'file:///tmp/IMG_1.jpg', w: 400, h: 300 }, { id: 3 }])
+    expect(readPickedAttachments(json)).toEqual([photo])
+    expect(readPickedAttachments('not json')).toEqual([])
+    expect(readPickedAttachments('{"id":"a"}')).toEqual([])
   })
 })

@@ -71,6 +71,21 @@ namespace margelo::nitro::chat {
           static const auto instance_SCROLLEDAWAY = jni::make_global(clazz->getStaticFieldValue(field_SCROLLEDAWAY));
           return instance_SCROLLEDAWAY;
         }
+        case 8: {
+          static const auto field_ASKABOUT = clazz->getStaticField<JChatViewEventKind>("ASKABOUT");
+          static const auto instance_ASKABOUT = jni::make_global(clazz->getStaticFieldValue(field_ASKABOUT));
+          return instance_ASKABOUT;
+        }
+        case 9: {
+          static const auto field_ATTACHMENTSPICKED = clazz->getStaticField<JChatViewEventKind>("ATTACHMENTSPICKED");
+          static const auto instance_ATTACHMENTSPICKED = jni::make_global(clazz->getStaticFieldValue(field_ATTACHMENTSPICKED));
+          return instance_ATTACHMENTSPICKED;
+        }
+        case 10: {
+          static const auto field_ATTACHMENTREMOVED = clazz->getStaticField<JChatViewEventKind>("ATTACHMENTREMOVED");
+          static const auto instance_ATTACHMENTREMOVED = jni::make_global(clazz->getStaticFieldValue(field_ATTACHMENTREMOVED));
+          return instance_ATTACHMENTREMOVED;
+        }
         default: [[unlikely]]
           throw std::invalid_argument("Invalid ChatViewEventKind value: " + std::to_string(value));
       }

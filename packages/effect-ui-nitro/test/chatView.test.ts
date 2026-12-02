@@ -74,6 +74,18 @@ describe('the chatView element', () => {
     ])
   })
 
+  it('sends the composer\'s attachments when the prop changes', () => {
+    const { view, set } = start()
+    const photo = { id: 'a1', kind: 'image' as const, name: 'IMG_1.jpg', size: 2048, uri: 'file:///tmp/IMG_1.jpg', width: 400, height: 300 }
+    set('composerAttachments', [photo])
+    set('composerAttachments', undefined)
+    expect(view.calls).toEqual([
+      { op: 'setComposerAttachments', json: JSON.stringify([{ id: 'a1', kind: 'image', name: 'IMG_1.jpg', size: 2048, uri: 'file:///tmp/IMG_1.jpg', w: 400, h: 300 }]) },
+      { op: 'setComposerAttachments', json: '[]' },
+    ])
+    expect(view.composerAttachments).toEqual([])
+  })
+
   it('without nitro-chat-view: a plain view, and props do nothing', () => {
     const { phone, set } = start({ chat: false })
     set('messages', [user])
@@ -105,11 +117,14 @@ const Probe = Nitro.component({
       .on('send', ({ text }) => Msg.Got({ name: 'send', detail: text }))
       .on('changeText', ({ text }) => Msg.Got({ name: 'changeText', detail: text }))
       .on('micPressed', () => Msg.Got({ name: 'mic', detail: '' }))
-      .on('attachPressed', () => Msg.Got({ name: 'attach', detail: '' }))
+      .on('attachPressed', ({ source }) => Msg.Got({ name: 'attach', detail: source }))
       .on('stopPressed', () => Msg.Got({ name: 'stop', detail: '' }))
       .on('linkPressed', ({ url }) => Msg.Got({ name: 'link', detail: url }))
       .on('contextAction', ({ id, action }) => Msg.Got({ name: 'menu', detail: `${id}/${action}` }))
-      .on('scrolledAway', ({ isAtBottom }) => Msg.Got({ name: 'scrolled', detail: String(isAtBottom) })),
+      .on('scrolledAway', ({ isAtBottom }) => Msg.Got({ name: 'scrolled', detail: String(isAtBottom) }))
+      .on('askAbout', ({ id, text }) => Msg.Got({ name: 'ask', detail: `${id}/${text}` }))
+      .on('attachmentsPicked', ({ attachments }) => Msg.Got({ name: 'picked', detail: attachments.map(each => `${each.kind}:${each.name}:${each.width}`).join(',') }))
+      .on('attachmentRemoved', ({ id }) => Msg.Got({ name: 'removed', detail: id })),
 })
 
 describe('chatView events', () => {
@@ -122,22 +137,30 @@ describe('chatView events', () => {
           view.typeText('hi')
           view.pressSend()
           view.emit('micPressed')
-          view.emit('attachPressed')
+          view.emit('attachPressed', { action: 'files' })
           view.isStreaming = true
           view.pressSend()
           view.emit('linkPressed', { url: 'https://example.com' })
           view.emit('contextAction', { id: 'u0', action: 'reply' })
           view.emit('scrolledAway', { isAtBottom: false })
+          view.emit('askAbout', { id: 'a0', text: 'one day' })
+          view.emit('attachmentsPicked', { text: '[{"id":"p1","kind":"image","name":"IMG_1.heic","size":10,"uri":"file:///p1","w":40,"h":30}]' })
+          view.emit('attachmentsPicked', { text: 'broken' })
+          view.emit('attachmentRemoved', { id: 'p1' })
           yield* app.settle
           expect(app.root.model()?.log).toEqual([
             'changeText:hi',
             'send:hi',
             'mic:',
-            'attach:',
+            'attach:files',
             'stop:',
             'link:https://example.com',
             'menu:u0/reply',
             'scrolled:false',
+            'ask:a0/one day',
+            'picked:image:IMG_1.heic:40',
+            'picked:',
+            'removed:p1',
           ])
         }),
       ),

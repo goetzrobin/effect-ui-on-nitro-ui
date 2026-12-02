@@ -20,6 +20,13 @@
 //  - The keyboard moves the composer through the layout guide. If the
 //    newest content was in view before the keyboard moved, the offset
 //    moves with it, inside the same animation, so it stays in view.
+//  - The latest button shows when the latest content, reply room included,
+//    is more than 120 points away and hides within 40 (ChatScrollMath);
+//    never while the sent message scrolls to the top.
+//
+//  The surface also presents what the cells and the composer ask for: the
+//  photo picker and the camera (ChatAttachmentPicker), Quick Look over a
+//  message's attachments, and the share sheet for a reply.
 //
 //  Every call from JavaScript arrives on the main thread. UIKit calls that
 //  can raise an Objective-C exception (duplicate ids in a snapshot,
@@ -47,6 +54,8 @@ final class ChatSurface: UIView, UICollectionViewDelegate {
   private var dataSource: UICollectionViewDiffableDataSource<Int, String>!
   private let noticeLabel = UILabel()
   private let latestButton = UIButton(type: .system)
+  private let picker = ChatAttachmentPicker()
+  private let preview = ChatPreview()
 
   private var order: [String] = []
   private var messages: [String: WireMessage] = [:]
@@ -58,6 +67,12 @@ final class ChatSurface: UIView, UICollectionViewDelegate {
   private var obstruction: CGFloat = 0
   private var isAtBottom = true
   private var isUpdatingInsets = false
+  /// The latest button's state, kept between measures for its hysteresis (ChatScrollMath).
+  private var latestShown = false
+  /// The sent message is scrolling to the top: the latest button stays hidden until it lands.
+  private var isSendScrolling = false
+  /// Since the last send nobody has scrolled: the pinned message is held at the top while reply room shows.
+  private var isHoldingPin = false
 
   override init(frame: CGRect) {
     var config = UICollectionLayoutListConfiguration(appearance: .plain)
@@ -127,8 +142,12 @@ final class ChatSurface: UIView, UICollectionViewDelegate {
     composer.onSend = { [weak self] text in self?.emit(.send, text: text) }
     composer.onChange = { [weak self] text in self?.emit(.changetext, text: text) }
     composer.onMic = { [weak self] in self?.emit(.micpressed) }
-    composer.onAttach = { [weak self] in self?.emit(.attachpressed) }
+    composer.onAttachSource = { [weak self] source in self?.attach(from: source) }
+    composer.onRemoveAttachment = { [weak self] id in self?.emit(.attachmentremoved, id: id) }
     composer.onStop = { [weak self] in self?.emit(.stoppressed) }
+    picker.onPicked = { [weak self] attachments in
+      self?.emit(.attachmentspicked, text: ChatWire.json(attachments))
+    }
   }
 
   required init?(coder: NSCoder) {
@@ -191,15 +210,19 @@ final class ChatSurface: UIView, UICollectionViewDelegate {
     setMessage(id, ChatWire.apply(tail, to: current))
   }
 
-  /// Draws one message again in its cell. The list layout measures the cell
-  /// again; the offset does not move, so the reply grows into the room below.
+  /// Draws one message again in its cell, and sizes it in the same pass,
+  /// without animation. The reply room shrinks by exactly what the cell grew
+  /// (ChatScrollMath.replyRoom), so the highest offset stays and nothing
+  /// above the reply moves; holdPin corrects the offset only if it did.
   private func reconfigure(_ id: String) {
     var snapshot = dataSource.snapshot()
     guard snapshot.indexOfItem(id) != nil else { return }
     snapshot.reconfigureItems([id])
     UIView.performWithoutAnimation {
       dataSource.apply(snapshot, animatingDifferences: false)
+      collectionView.layoutIfNeeded()
     }
+    updateInsets()
   }
 
   private func configure(_ cell: ChatMessageCell, id: String) {
@@ -207,9 +230,54 @@ final class ChatSurface: UIView, UICollectionViewDelegate {
     cell.configure(message)
     cell.onAction = { [weak self] id, action in self?.emit(.contextaction, id: id, action: action) }
     cell.onLink = { [weak self] url in self?.emit(.linkpressed, url: url) }
+    cell.onAsk = { [weak self] id, text in self?.emit(.askabout, text: text, id: id) }
+    cell.onShare = { [weak self] text, button in self?.share(text, from: button) }
+    cell.onOpenAttachment = { [weak self] attachment, all in
+      guard let self, let presenter = self.presenter() else { return }
+      self.preview.show(attachment, among: all, from: presenter)
+    }
+  }
+
+  // MARK: Presenting
+
+  /// The view controller to present pickers and sheets from: the top of this view's window.
+  private func presenter() -> UIViewController? {
+    var top = window?.rootViewController
+    while let presented = top?.presentedViewController, presented.isBeingDismissed == false {
+      top = presented
+    }
+    return top
+  }
+
+  /// Photos and the camera are picked here; Files goes to JavaScript, which opens nitro-system's document picker.
+  private func attach(from source: String) {
+    switch source {
+    case "photos":
+      guard let presenter = presenter() else { return }
+      picker.pickPhotos(from: presenter)
+    case "camera":
+      guard ChatAttachmentPicker.canUseCamera, let presenter = presenter() else { return }
+      picker.takePhoto(from: presenter)
+    default:
+      emit(.attachpressed, action: "files")
+    }
+  }
+
+  private func share(_ text: String, from button: UIView) {
+    guard text.isEmpty == false, let presenter = presenter() else { return }
+    let sheet = UIActivityViewController(activityItems: [text], applicationActivities: nil)
+    // On iPad the sheet is a popover and needs an anchor, or UIKit raises an exception.
+    sheet.popoverPresentationController?.sourceView = button
+    sheet.popoverPresentationController?.sourceRect = button.bounds
+    presenter.present(sheet, animated: true)
   }
 
   // MARK: From JavaScript
+
+  func setComposerAttachments(_ list: [WireAttachment]) {
+    composer.setAttachments(list)
+    setNeedsLayout()
+  }
 
   func setNotice(_ text: String) {
     guard noticeLabel.text != text else { return }
@@ -218,9 +286,10 @@ final class ChatSurface: UIView, UICollectionViewDelegate {
     setNeedsLayout()
   }
 
+  /// Scrolls to the highest offset: the end of the content, or the reply room's end while it shows.
   func scrollToLatest(animated: Bool) {
     guard collectionView.bounds.height > 0 else { return }
-    let target = clamp(latestOffset())
+    let target = clamp(.greatestFiniteMagnitude)
     collectionView.setContentOffset(CGPoint(x: collectionView.contentOffset.x, y: target), animated: animated)
   }
 
@@ -256,8 +325,7 @@ final class ChatSurface: UIView, UICollectionViewDelegate {
   private func replyRoom(for obstruction: CGFloat) -> CGFloat {
     guard let id = pinnedId, let frame = itemFrame(id) else { return 0 }
     let viewport = collectionView.bounds.height - collectionView.contentInset.top - obstruction
-    let below = collectionView.contentSize.height - frame.minY
-    return max(0, viewport - below)
+    return ChatScrollMath.replyRoom(viewport: viewport, contentHeight: collectionView.contentSize.height, pinnedTop: frame.minY)
   }
 
   private func itemFrame(_ id: String) -> CGRect? {
@@ -300,17 +368,25 @@ final class ChatSurface: UIView, UICollectionViewDelegate {
         }
       }
     }
+    holdPin()
     updateAtBottom()
+  }
+
+  /// While reply room shows and nobody has scrolled since the send, keeps the
+  /// pinned message's laid-out top at the top of the viewport. The offset is
+  /// changed only if the message moved (a cell above settled its size).
+  private func holdPin() {
+    guard isHoldingPin, isSendScrolling == false, isUserScrolling == false, let id = pinnedId else { return }
+    guard collectionView.contentInset.bottom - obstruction > 0.5, let frame = itemFrame(id) else { return }
+    let target = clamp(ChatScrollMath.pinnedOffset(pinnedTop: frame.minY, insetTop: collectionView.contentInset.top))
+    if abs(target - collectionView.contentOffset.y) > 0.5 {
+      collectionView.contentOffset = CGPoint(x: collectionView.contentOffset.x, y: target)
+    }
   }
 
   private func isBottomVisible(obstruction: CGFloat) -> Bool {
     let visibleBottom = collectionView.contentOffset.y + collectionView.bounds.height - obstruction
     return visibleBottom >= collectionView.contentSize.height - 24
-  }
-
-  /// The offset that shows the newest content just above the composer.
-  private func latestOffset() -> CGFloat {
-    collectionView.contentSize.height - (collectionView.bounds.height - obstruction)
   }
 
   private func clamp(_ y: CGFloat) -> CGFloat {
@@ -320,13 +396,35 @@ final class ChatSurface: UIView, UICollectionViewDelegate {
   }
 
   /// Scrolls the new user message to the top; the reply room under it fills the rest of the viewport.
+  /// The target is the cell's laid-out frame, read after layout, not an estimate; when the
+  /// animation lands the frame is read again and the offset corrected if a size settled.
   private func pin(_ id: String) {
     pinnedId = id
-    collectionView.layoutIfNeeded()
+    isHoldingPin = true
+    UIView.performWithoutAnimation {
+      collectionView.layoutIfNeeded()
+    }
     updateInsets()
     guard let frame = itemFrame(id) else { return }
-    let target = clamp(frame.minY - collectionView.contentInset.top)
+    let target = clamp(ChatScrollMath.pinnedOffset(pinnedTop: frame.minY, insetTop: collectionView.contentInset.top))
+    guard abs(target - collectionView.contentOffset.y) > 0.5 else {
+      updateAtBottom()
+      return
+    }
+    isSendScrolling = true
+    updateAtBottom()
     collectionView.setContentOffset(CGPoint(x: collectionView.contentOffset.x, y: target), animated: true)
+    // Should UIKit not report the end of the animation (an interrupted scroll), do not hide the button for good.
+    DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { [weak self] in
+      guard let self, self.isSendScrolling else { return }
+      self.sendScrollEnded()
+    }
+  }
+
+  private func sendScrollEnded() {
+    isSendScrolling = false
+    collectionView.layoutIfNeeded()
+    updateInsets()
   }
 
   // MARK: At the bottom, or not
@@ -335,10 +433,28 @@ final class ChatSurface: UIView, UICollectionViewDelegate {
     updateAtBottom()
   }
 
+  func scrollViewWillBeginDragging(_ scrollView: UIScrollView) {
+    // A finger takes over: no more holding the sent message, and the button may show at once.
+    isHoldingPin = false
+    isSendScrolling = false
+  }
+
+  func scrollViewDidEndScrollingAnimation(_ scrollView: UIScrollView) {
+    if isSendScrolling { sendScrollEnded() }
+  }
+
+  /// The latest button and `scrolledAway` follow the distance to the latest content, reply room
+  /// included, with hysteresis: shown past 120 points, hidden within 40 (ChatScrollMath).
   private func updateAtBottom() {
     guard hasShownMessages else { return }
-    let atBottom = isBottomVisible(obstruction: obstruction)
-    showLatestButton(atBottom == false)
+    let distance = ChatScrollMath.distanceToLatest(
+      offset: collectionView.contentOffset.y,
+      contentHeight: collectionView.contentSize.height,
+      insetBottom: collectionView.contentInset.bottom,
+      boundsHeight: collectionView.bounds.height)
+    latestShown = ChatScrollMath.showsLatest(shown: latestShown, distance: distance, isSendScrolling: isSendScrolling)
+    showLatestButton(latestShown)
+    let atBottom = latestShown == false
     guard atBottom != isAtBottom else { return }
     isAtBottom = atBottom
     // Often inside a layout pass that JavaScript started: tell it on the next turn, not inside its own call.
@@ -357,6 +473,7 @@ final class ChatSurface: UIView, UICollectionViewDelegate {
   }
 
   @objc private func latestTapped() {
+    isHoldingPin = false
     scrollToLatest(animated: true)
   }
 

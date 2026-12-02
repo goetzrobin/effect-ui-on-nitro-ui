@@ -5,18 +5,24 @@ import android.animation.ValueAnimator
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.Intent
+import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.text.Editable
 import android.text.TextWatcher
 import android.text.method.LinkMovementMethod
+import android.view.ActionMode
 import android.view.Gravity
+import android.view.Menu
+import android.view.MenuItem
 import android.view.View
 import android.view.ViewGroup
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.PopupMenu
 import android.widget.TextView
@@ -34,7 +40,8 @@ import androidx.recyclerview.widget.RecyclerView
 //
 // Best effort, not yet run on a device. See docs/NATIVE_CHAT.md for what is
 // simpler here than on iOS: no Liquid Glass, a pulsing "Thinking" rather
-// than a shimmer, and a PopupMenu for Copy and Reply.
+// than a shimmer, text buttons in a reply's action row, a PopupMenu with
+// Copy and Edit on a user message, and Files only in the attach menu.
 class ChatSurface(context: Context) : FrameLayout(context) {
   var onEvent: ((ChatViewEvent) -> Unit)? = null
 
@@ -44,6 +51,10 @@ class ChatSurface(context: Context) : FrameLayout(context) {
   private val list = RecyclerView(context)
   private val layoutManager = LinearLayoutManager(context)
   private val adapter = MessageAdapter()
+  /** The composer and, over it, the attachments waiting for Send. Rides on the keyboard as one. */
+  private val dock = LinearLayout(context)
+  private val chipsScroll = HorizontalScrollView(context)
+  private val chips = LinearLayout(context)
   private val composer = LinearLayout(context)
   private val field = EditText(context)
   private val attachButton = roundButton("+")
@@ -91,12 +102,19 @@ class ChatSurface(context: Context) : FrameLayout(context) {
     composer.addView(field, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
     composer.addView(micButton)
     composer.addView(sendButton)
-    attachButton.setOnClickListener { emit(ChatViewEventKind.ATTACHPRESSED) }
+    attachButton.setOnClickListener { showAttachMenu() }
     micButton.setOnClickListener { emit(ChatViewEventKind.MICPRESSED) }
     sendButton.setOnClickListener {
       if (isStreaming) emit(ChatViewEventKind.STOPPRESSED) else emit(ChatViewEventKind.SEND, text = field.text.toString())
     }
-    addView(composer, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT, Gravity.BOTTOM).apply {
+    chips.orientation = LinearLayout.HORIZONTAL
+    chipsScroll.isHorizontalScrollBarEnabled = false
+    chipsScroll.addView(chips)
+    chipsScroll.visibility = View.GONE
+    dock.orientation = LinearLayout.VERTICAL
+    dock.addView(chipsScroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(6) })
+    dock.addView(composer, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+    addView(dock, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT, Gravity.BOTTOM).apply {
       setMargins(dp(10), 0, dp(10), dp(8))
     })
 
@@ -126,7 +144,7 @@ class ChatSurface(context: Context) : FrameLayout(context) {
       override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) = updateAtBottom()
     })
     list.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> updatePadding() }
-    composer.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> updatePadding() }
+    dock.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> updatePadding() }
   }
 
   private fun roundButton(label: String) = TextView(context).apply {
@@ -153,6 +171,35 @@ class ChatSurface(context: Context) : FrameLayout(context) {
   fun setNotice(text: String) {
     noticeLabel.text = text
     noticeLabel.visibility = if (text.isEmpty()) View.GONE else View.VISIBLE
+    updatePadding()
+  }
+
+  /** Android offers Files only: the screen opens the document picker, which takes images too. */
+  private fun showAttachMenu() {
+    val menu = PopupMenu(context, attachButton)
+    menu.menu.add(0, 1, 0, "Files")
+    menu.setOnMenuItemClickListener {
+      emit(ChatViewEventKind.ATTACHPRESSED, action = "files")
+      true
+    }
+    menu.show()
+  }
+
+  fun setComposerAttachments(list: List<WireAttachment>) {
+    chips.removeAllViews()
+    for (attachment in list) {
+      val chip = TextView(context).apply {
+        text = "${attachment.name}  ×"
+        textSize = 13f
+        setTextColor(Color.BLACK)
+        setPadding(dp(10), dp(6), dp(10), dp(6))
+        background = GradientDrawable().apply { cornerRadius = dp(10).toFloat(); setColor(Color.rgb(229, 229, 234)) }
+        contentDescription = "Remove ${attachment.name}"
+        setOnClickListener { emit(ChatViewEventKind.ATTACHMENTREMOVED, id = attachment.id) }
+      }
+      chips.addView(chip, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { rightMargin = dp(6) })
+    }
+    chipsScroll.visibility = if (list.isEmpty()) View.GONE else View.VISIBLE
     updatePadding()
   }
 
@@ -209,7 +256,7 @@ class ChatSurface(context: Context) : FrameLayout(context) {
     layoutManager.scrollToPositionWithOffset(index, 0)
   }
 
-  private fun obstruction(): Int = composer.height + dp(16) + keyboard + (if (noticeLabel.visibility == View.VISIBLE) noticeLabel.height else 0)
+  private fun obstruction(): Int = dock.height + dp(16) + keyboard + (if (noticeLabel.visibility == View.VISIBLE) noticeLabel.height else 0)
 
   /** Room under a pinned message: the viewport less what is below the message's top. */
   private fun replyRoom(obstruction: Int): Int {
@@ -225,7 +272,7 @@ class ChatSurface(context: Context) : FrameLayout(context) {
     val obstruction = obstruction()
     val padding = obstruction + replyRoom(obstruction)
     if (list.paddingBottom != padding) list.setPadding(0, dp(8), 0, padding)
-    noticeLabel.translationY = -(composer.height + dp(14) + keyboard).toFloat()
+    noticeLabel.translationY = -(dock.height + dp(14) + keyboard).toFloat()
     latestButton.translationY = noticeLabel.translationY - (if (noticeLabel.visibility == View.VISIBLE) noticeLabel.height else 0) - dp(10)
     updateAtBottom()
   }
@@ -238,7 +285,7 @@ class ChatSurface(context: Context) : FrameLayout(context) {
     val delta = next - keyboard
     val wasAtBottom = !list.canScrollVertically(1)
     keyboard = next
-    composer.translationY = -next.toFloat()
+    dock.translationY = -next.toFloat()
     updatePadding()
     // Keep the newest content in view as the keyboard rises, unless a finger is on the list.
     if (delta > 0 && wasAtBottom && list.scrollState == RecyclerView.SCROLL_STATE_IDLE) list.scrollBy(0, delta)
@@ -269,25 +316,100 @@ class ChatSurface(context: Context) : FrameLayout(context) {
   }
 
   private inner class MessageHolder(private val row: LinearLayout) : RecyclerView.ViewHolder(row) {
+    private val files = LinearLayout(row.context)
     private val bubble = LinearLayout(row.context)
     private val note = TextView(row.context)
+    private val actions = LinearLayout(row.context)
     private var pulse: ValueAnimator? = null
+    private var message: WireMessage? = null
 
     init {
       row.orientation = LinearLayout.VERTICAL
       row.layoutParams = RecyclerView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
       row.setPadding(dp(16), dp(6), dp(16), dp(6))
+      files.orientation = LinearLayout.VERTICAL
+      row.addView(files)
       bubble.orientation = LinearLayout.VERTICAL
       row.addView(bubble)
       note.textSize = 12f
       note.setTextColor(Color.GRAY)
       row.addView(note)
+      actions.orientation = LinearLayout.HORIZONTAL
+      row.addView(actions)
+      for ((action, label) in listOf("copy" to "Copy", "retry" to "Retry", "good" to "Good", "bad" to "Bad", "share" to "Share")) {
+        actions.addView(TextView(row.context).apply {
+          text = label
+          tag = action
+          textSize = 13f
+          setTextColor(Color.GRAY)
+          setPadding(0, dp(6), dp(14), dp(6))
+          setOnClickListener { act(action) }
+        })
+      }
+    }
+
+    private fun act(action: String) {
+      val current = message ?: return
+      val plain = ChatMarkdown.plainText(current.blocks)
+      when (action) {
+        "copy" -> {
+          val clipboard = row.context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+          clipboard.setPrimaryClip(ClipData.newPlainText("message", plain))
+          emit(ChatViewEventKind.CONTEXTACTION, id = current.id, action = "copy")
+        }
+        "share" -> {
+          val send = Intent(Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(Intent.EXTRA_TEXT, plain) }
+          row.context.startActivity(Intent.createChooser(send, null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+          emit(ChatViewEventKind.CONTEXTACTION, id = current.id, action = "share")
+        }
+        "retry" -> emit(ChatViewEventKind.CONTEXTACTION, id = current.id, action = "retry")
+        "good" -> emit(ChatViewEventKind.CONTEXTACTION, id = current.id, action = "good")
+        "bad" -> emit(ChatViewEventKind.CONTEXTACTION, id = current.id, action = "bad")
+      }
+    }
+
+    /** Images as small squares decoded at that size, files as a grey card with name and size. No preview on Android yet. */
+    private fun showFiles(message: WireMessage) {
+      files.removeAllViews()
+      files.gravity = if (message.isUser) Gravity.END else Gravity.START
+      for (attachment in message.attachments) {
+        val path = android.net.Uri.parse(attachment.uri).path
+        val view: View = if (attachment.isImage && path != null) {
+          ImageView(row.context).apply {
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            val options = BitmapFactory.Options().apply { inSampleSize = 8 }
+            setImageBitmap(BitmapFactory.decodeFile(path, options))
+            contentDescription = attachment.name
+            layoutParams = LinearLayout.LayoutParams(dp(96), dp(96)).apply { bottomMargin = dp(6) }
+          }
+        } else {
+          TextView(row.context).apply {
+            text = "${attachment.name}\n${android.text.format.Formatter.formatShortFileSize(row.context, attachment.size)}"
+            textSize = 13f
+            setTextColor(Color.BLACK)
+            setPadding(dp(12), dp(8), dp(12), dp(8))
+            background = GradientDrawable().apply { cornerRadius = dp(12).toFloat(); setColor(Color.rgb(242, 242, 247)) }
+            layoutParams = LinearLayout.LayoutParams(dp(240), ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(6) }
+          }
+        }
+        files.addView(view)
+      }
+      files.visibility = if (message.attachments.isEmpty()) View.GONE else View.VISIBLE
     }
 
     fun bind(message: WireMessage) {
+      this.message = message
       pulse?.cancel()
       pulse = null
       bubble.removeAllViews()
+      showFiles(message)
+      actions.visibility = if (!message.isUser && message.isDone) View.VISIBLE else View.GONE
+      for (index in 0 until actions.childCount) {
+        val button = actions.getChildAt(index) as TextView
+        val chosen = button.tag == message.feedback
+        button.setTextColor(if (chosen) Color.BLACK else Color.GRAY)
+        button.typeface = if (chosen) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
+      }
       val user = message.isUser
       bubble.layoutParams = (bubble.layoutParams as LinearLayout.LayoutParams).apply {
         width = if (user) ViewGroup.LayoutParams.WRAP_CONTENT else ViewGroup.LayoutParams.MATCH_PARENT
@@ -312,22 +434,30 @@ class ChatSurface(context: Context) : FrameLayout(context) {
         }
       } else {
         val markdown = ChatMarkdown(color, Color.rgb(0, 122, 255), density) { url -> emit(ChatViewEventKind.LINKPRESSED, url = url) }
-        for (piece in markdown.pieces(message.blocks)) bubble.addView(viewFor(piece, color))
+        for (piece in markdown.pieces(message.blocks)) bubble.addView(viewFor(piece, color, user))
       }
+      bubble.visibility = if (user && bubble.childCount == 0) View.GONE else View.VISIBLE
       note.text = message.note
       note.visibility = if (message.note.isEmpty()) View.GONE else View.VISIBLE
       note.gravity = if (user) Gravity.END else Gravity.START
-      bubble.setOnLongClickListener { showMenu(message) ; true }
+      // Only a user message has a long-press menu; reply text is selectable instead.
+      if (user) bubble.setOnLongClickListener { showMenu(message); true } else bubble.setOnLongClickListener(null)
     }
 
-    private fun viewFor(piece: ChatPiece, color: Int): View = when (piece) {
+    private fun viewFor(piece: ChatPiece, color: Int, user: Boolean): View = when (piece) {
       is ChatPiece.Text -> TextView(row.context).apply {
         text = piece.text
         setTextColor(color)
         textSize = 16f
         setLineSpacing(dp(3).toFloat(), 1f)
-        movementMethod = LinkMovementMethod.getInstance()
-        setOnLongClickListener { (parent as? View)?.performLongClick() ?: false }
+        if (user) {
+          setOnLongClickListener { (parent as? View)?.performLongClick() ?: false }
+        } else {
+          // Selectable, best effort; the movement method after it keeps links tappable.
+          setTextIsSelectable(true)
+          movementMethod = LinkMovementMethod.getInstance()
+          customSelectionActionModeCallback = askCallback(this)
+        }
       }
       is ChatPiece.Code -> HorizontalScrollView(row.context).apply {
         background = GradientDrawable().apply { cornerRadius = dp(10).toFloat(); setColor(Color.rgb(242, 242, 247)) }
@@ -347,21 +477,44 @@ class ChatSurface(context: Context) : FrameLayout(context) {
       }
     }
 
+    /** Adds "Ask Sam about this" to the text selection's menu. */
+    private fun askCallback(view: TextView) = object : ActionMode.Callback {
+      override fun onCreateActionMode(mode: ActionMode, menu: Menu): Boolean {
+        menu.add(0, ASK_ID, 0, "Ask Sam about this")
+        return true
+      }
+      override fun onPrepareActionMode(mode: ActionMode, menu: Menu) = false
+      override fun onActionItemClicked(mode: ActionMode, item: MenuItem): Boolean {
+        if (item.itemId != ASK_ID) return false
+        val start = minOf(view.selectionStart, view.selectionEnd).coerceAtLeast(0)
+        val end = maxOf(view.selectionStart, view.selectionEnd).coerceAtMost(view.text.length)
+        val id = message?.id ?: return false
+        if (end > start) emit(ChatViewEventKind.ASKABOUT, text = view.text.subSequence(start, end).toString(), id = id)
+        mode.finish()
+        return true
+      }
+      override fun onDestroyActionMode(mode: ActionMode) {}
+    }
+
     private fun showMenu(message: WireMessage) {
       val menu = PopupMenu(row.context, bubble)
       menu.menu.add(0, 1, 0, "Copy")
-      menu.menu.add(0, 2, 1, "Reply")
+      menu.menu.add(0, 2, 1, "Edit")
       menu.setOnMenuItemClickListener { item ->
         if (item.itemId == 1) {
           val clipboard = row.context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
           clipboard.setPrimaryClip(ClipData.newPlainText("message", ChatMarkdown.plainText(message.blocks)))
           emit(ChatViewEventKind.CONTEXTACTION, id = message.id, action = "copy")
         } else {
-          emit(ChatViewEventKind.CONTEXTACTION, id = message.id, action = "reply")
+          emit(ChatViewEventKind.CONTEXTACTION, id = message.id, action = "edit")
         }
         true
       }
       menu.show()
     }
+  }
+
+  private companion object {
+    const val ASK_ID = 0x5A5
   }
 }

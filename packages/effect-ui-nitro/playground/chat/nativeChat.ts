@@ -15,7 +15,16 @@
  * - Messages are the parser's blocks (`nativeMessages.ts`), kept between
  *   draws so the host sends only the tail of a streaming reply.
  * - The notice line over the composer says what Chat shows in its own
- *   rows: listening, an attached file, why a message was not sent.
+ *   rows: listening, why a message was not sent.
+ * - Attachments wait over the composer (`composerAttachments`) until Send:
+ *   photos and camera pictures are picked natively and arrive as
+ *   `attachmentsPicked`; Files opens nitro-system's document picker here.
+ *   They go with the message to the server, which names them in its reply.
+ * - A reply's action row sends `contextAction`: Copy and Share are done
+ *   natively; Retry runs the last turn again (`RetryChat`); Good and Bad
+ *   are kept in the Model and drawn on the reply. A user message's menu
+ *   has Edit, which puts its text back in the composer.
+ * - "Ask Sam about this" on selected reply text quotes it into the composer.
  */
 import { Command, Subscription, UiSchema } from '@effect/ui'
 import { Effect, Schema, Stream } from 'effect'
@@ -23,11 +32,11 @@ import { AsyncResult } from 'effect/reactivity'
 import { Speech } from 'nitro-system/effect'
 
 import * as Nitro from '../../src/Nitro.ts'
-import { AskMicrophone, fileSize, PickDocument, StopListening } from '../system.ts'
+import { AskMicrophone, PickDocument, StopListening } from '../system.ts'
 import { quoted } from './chat.ts'
-import { ChatHistory, OpenLink, SendChat, StreamReply } from './data.ts'
+import { ChatHistory, OpenLink, RetryChat, SendChat, StreamReply } from './data.ts'
 import { isStreaming, makeMessages, type ReplyView } from './nativeMessages.ts'
-import { attachmentLine } from './rpc.ts'
+import { ChatAttachment } from './rpc.ts'
 
 const Reply = Schema.Struct({
   replyId: Schema.String,
@@ -36,7 +45,9 @@ const Reply = Schema.Struct({
   reason: Schema.String,
 })
 
-const Attachment = Schema.Struct({ name: Schema.String, size: Schema.Number, type: Schema.String, uri: Schema.String })
+const Picked = Schema.Struct({ name: Schema.String, size: Schema.Number, type: Schema.String, uri: Schema.String })
+
+const Feedback = Schema.Literals(['good', 'bad'])
 
 const Listening = Schema.Literals(['idle', 'asking', 'listening', 'stopping'])
 
@@ -51,7 +62,12 @@ const Model = Schema.Struct({
   listenRun: Schema.Number,
   /** What was in the composer when listening began; the words heard go after it. */
   speechBase: Schema.String,
-  attachment: Schema.NullOr(Attachment),
+  /** Waiting over the composer; they go with the next message. */
+  attachments: Schema.Array(ChatAttachment),
+  /** Files picked so far, for their ids. */
+  filesPicked: Schema.Number,
+  /** Good or Bad per reply id. */
+  feedback: Schema.Record(Schema.String, Feedback),
 })
 
 export const NativeChatMessages = UiSchema.TaggedEnum({
@@ -64,13 +80,17 @@ export const NativeChatMessages = UiSchema.TaggedEnum({
   PressedStop: {},
   OpenedLink: { href: Schema.String },
   ChoseAction: { id: Schema.String, action: Schema.String },
+  FailedRetry: { reason: Schema.String },
+  AskedAbout: { text: Schema.String },
   PressedMic: {},
   GotMicrophone: { permission: Schema.String },
   Heard: { text: Schema.String, isFinal: Schema.Boolean },
   SpeechFailed: { message: Schema.String },
-  PressedAttach: {},
-  PickedFile: { picked: Schema.NullOr(Attachment) },
+  PressedAttach: { source: Schema.String },
+  PickedFile: { picked: Schema.NullOr(Picked) },
   PickFailed: { message: Schema.String },
+  PickedPhotos: { attachments: Schema.Array(ChatAttachment) },
+  RemovedAttachment: { id: Schema.String },
 })
 
 /** The playground shows one Native chat screen at a time, so one memory of blocks is enough. */
@@ -97,6 +117,12 @@ const listening = (run: number) =>
     ),
   )
 
+/** Text quoted into the composer, before what is typed there. */
+const quoteInto = (text: string) => (draft: string) => `${quoted(text)}\n\n${draft}`
+
+const without = <A>(record: Readonly<Record<string, A>>, key: string): Record<string, A> =>
+  Object.fromEntries(Object.entries(record).filter(([each]) => each !== key))
+
 /** The words heard, after what was typed before. */
 const withSpeech = (base: string, heard: string): string => (base.trim() === '' ? heard : `${base.trimEnd()} ${heard}`)
 
@@ -117,20 +143,23 @@ export const NativeChat = Nitro.component({
     listening: 'idle' as const,
     listenRun: 0,
     speechBase: '',
-    attachment: null,
+    attachments: [],
+    filesPicked: 0,
+    feedback: {},
   }),
   update: {
     ChangedDraft: ($, { text }) => $.evolve({ draft: text, notice: '' }),
     PressedSend: ($, { text: typedText }) => {
-      const typed = typedText.trim()
-      const file = $.model.attachment
-      const text = [typed, file === null ? '' : attachmentLine(file.name, fileSize(file.size))].filter(part => part !== '').join('\n\n')
+      const text = typedText.trim()
+      const attachments = $.model.attachments
       const history = $.queries.history
-      if (text === '' || $.model.isSending || isStreaming($.model.reply) || !AsyncResult.isSuccess(history)) return $.model
+      if ((text === '' && attachments.length === 0) || $.model.isSending || isStreaming($.model.reply) || !AsyncResult.isSuccess(history)) {
+        return $.model
+      }
       // The history grows by one with every message sent, so its length makes a new id.
       const id = `user-${history.value.length}`
-      return $.evolve({ draft: '', attachment: null, listening: 'idle' as const, isSending: true, notice: '' }).run(
-        SendChat.make({ id, text }).pipe(
+      return $.evolve({ draft: '', attachments: () => [], listening: 'idle' as const, isSending: true, notice: '' }).run(
+        SendChat.make(attachments.length === 0 ? { id, text } : { id, text, attachments }).pipe(
           Command.match({
             onSuccess: ({ replyId }) => NativeChatMessages.Sent({ replyId }),
             onFailure: error => NativeChatMessages.FailedSend({ reason: error.reason, text }),
@@ -159,16 +188,43 @@ export const NativeChat = Nitro.component({
       return $.evolve({ reply: { ...reply, status: 'stopped' as const } }).run(Command.interrupt(StreamReply))
     },
     OpenedLink: ($, { href }) => $.run(OpenLink.make({ href }).pipe(Command.asNoop)),
-    // Copy is done natively (the text is already on the pasteboard). Reply quotes the message.
+    // Copy and Share are done natively (the pasteboard, the share sheet); the rest is here.
     ChoseAction: ($, { id, action }) => {
       const history = $.queries.history
       const reply = $.model.reply
-      const text = AsyncResult.isSuccess(history)
-        ? (history.value.find(message => message.id === id)?.text ?? (reply?.replyId === id ? reply.text : undefined))
-        : undefined
-      if (action !== 'reply' || text === undefined) return $.model
-      return $.evolve({ draft: draft => `${quoted(text)}\n\n${draft}`, notice: '' })
+      const saved = AsyncResult.isSuccess(history) ? history.value.find(message => message.id === id) : undefined
+      const text = saved?.text ?? (reply?.replyId === id ? reply.text : undefined)
+      switch (action) {
+        case 'reply':
+          return text === undefined ? $.model : $.evolve({ draft: quoteInto(text), notice: '' })
+        case 'edit':
+          return saved?.role !== 'user' ? $.model : $.evolve({ draft: () => saved.text, notice: '' })
+        case 'good':
+        case 'bad':
+          return $.evolve({ feedback: feedback => (feedback[id] === action ? without(feedback, id) : { ...feedback, [id]: action }) })
+        case 'retry': {
+          if (!AsyncResult.isSuccess(history) || $.model.isSending || isStreaming(reply)) return $.model
+          const last = history.value.at(-1)
+          // The finished reply may still be only in the Model, until the history is read again.
+          const isLatest =
+            (last?.id === id && last.role === 'assistant') ||
+            (reply?.replyId === id && last?.role === 'user' && !history.value.some(message => message.id === id))
+          if (!isLatest) return $.evolve({ notice: () => 'Only the latest reply can be tried again.' })
+          return $.evolve({ reply: null, isSending: true, notice: '', feedback: feedback => without(feedback, id) }).run(
+            RetryChat.make({ replyId: id }).pipe(
+              Command.match({
+                onSuccess: ({ replyId }) => NativeChatMessages.Sent({ replyId }),
+                onFailure: error => NativeChatMessages.FailedRetry({ reason: error.reason }),
+              }),
+            ),
+          )
+        }
+        default:
+          return $.model
+      }
     },
+    FailedRetry: ($, { reason }) => $.evolve({ isSending: false, notice: () => `Not tried again: ${reason}` }),
+    AskedAbout: ($, { text }) => (text.trim() === '' ? $.model : $.evolve({ draft: quoteInto(text.trim()), notice: '' })),
     PressedMic: $ => {
       switch ($.model.listening) {
         case 'listening':
@@ -195,8 +251,11 @@ export const NativeChat = Nitro.component({
             ...(isFinal ? { listening: 'idle' as const } : {}),
           }),
     SpeechFailed: ($, { message }) => $.evolve({ listening: 'idle' as const, notice: () => message }),
-    PressedAttach: $ =>
-      $.run(
+    // Files: nitro-system's document picker. Photos and the camera are picked natively.
+    PressedAttach: ($, { source }) =>
+      source !== 'files' && source !== ''
+        ? $.model
+        : $.run(
         PickDocument.make().pipe(
           Command.match({
             onSuccess: picked => NativeChatMessages.PickedFile({ picked }),
@@ -204,27 +263,32 @@ export const NativeChat = Nitro.component({
           }),
         ),
       ),
-    // A cancel keeps the file there was.
-    PickedFile: ($, { picked }) => (picked === null ? $.model : $.evolve({ attachment: () => picked, notice: '' })),
+    // A cancel adds nothing.
+    PickedFile: ($, { picked }) => {
+      if (picked === null) return $.model
+      const n = $.model.filesPicked + 1
+      const file = { id: `file-${n}`, kind: 'file' as const, name: picked.name, size: picked.size, uri: picked.uri, width: 0, height: 0 }
+      return $.evolve({ attachments: list => [...list, file], filesPicked: () => n, notice: '' })
+    },
     PickFailed: ($, { message }) => $.evolve({ notice: () => message }),
+    PickedPhotos: ($, { attachments }) => $.evolve({ attachments: list => [...list, ...attachments], notice: '' }),
+    RemovedAttachment: ($, { id }) => $.evolve({ attachments: list => list.filter(each => each.id !== id) }),
   },
   subscriptions: ({ model }) => [(model.listening === 'listening' || model.listening === 'stopping') && listening(model.listenRun)],
   view: (h, model) => {
     const history = h.queries.history
     const reply: ReplyView | null = model.reply
-    const messages = AsyncResult.isSuccess(history) ? messagesOf(history.value, reply) : []
+    const messages = AsyncResult.isSuccess(history) ? messagesOf(history.value, reply, model.feedback) : []
     const isListening = model.listening === 'listening' || model.listening === 'stopping'
     const notice = isListening
       ? 'Listening. Press Mic again to stop.'
       : model.notice !== ''
         ? model.notice
-        : model.attachment !== null
-          ? `${model.attachment.name}, ${fileSize(model.attachment.size)}, goes with your next message.`
-          : AsyncResult.isFailure(history)
-            ? 'The chat could not be loaded.'
-            : !AsyncResult.isSuccess(history)
-              ? 'Loading the chat'
-              : ''
+        : AsyncResult.isFailure(history)
+          ? 'The chat could not be loaded.'
+          : !AsyncResult.isSuccess(history)
+            ? 'Loading the chat'
+            : ''
     return h.view
       .testId('native-chat')
       .layout({ flex: 1 })
@@ -236,6 +300,7 @@ export const NativeChat = Nitro.component({
             messages,
             isStreaming: isStreaming(model.reply),
             composerText: model.draft,
+            composerAttachments: model.attachments,
             placeholder: 'Ask about training, recovery or the week ahead',
             showsMic: true,
             showsAttach: true,
@@ -245,7 +310,14 @@ export const NativeChat = Nitro.component({
           .on('send', ({ text }) => NativeChatMessages.PressedSend({ text }))
           .on('stopPressed', () => NativeChatMessages.PressedStop())
           .on('micPressed', () => NativeChatMessages.PressedMic())
-          .on('attachPressed', () => NativeChatMessages.PressedAttach())
+          .on('attachPressed', ({ source }) => NativeChatMessages.PressedAttach({ source }))
+          .on('attachmentsPicked', ({ attachments }) =>
+            NativeChatMessages.PickedPhotos({
+              attachments: attachments.map(each => ({ ...each, width: each.width ?? 0, height: each.height ?? 0 })),
+            }),
+          )
+          .on('attachmentRemoved', ({ id }) => NativeChatMessages.RemovedAttachment({ id }))
+          .on('askAbout', ({ text }) => NativeChatMessages.AskedAbout({ text }))
           .on('linkPressed', ({ url }) => NativeChatMessages.OpenedLink({ href: url }))
           .on('contextAction', ({ id, action }) => NativeChatMessages.ChoseAction({ id, action })),
       )

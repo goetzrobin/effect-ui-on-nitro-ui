@@ -52,6 +52,27 @@ export type MdBlock =
  */
 export type ChatStatus = 'waiting' | 'streaming' | 'done'
 
+/**
+ * A picked image or file. The view draws images as thumbnails and files as
+ * a card, and previews either with Quick Look from `uri`.
+ */
+export interface ChatAttachment {
+  readonly id: string
+  readonly kind: 'image' | 'file'
+  /** The file's name, such as `Plan.pdf`. */
+  readonly name: string
+  /** Bytes. */
+  readonly size: number
+  /** A `file://` URL to a copy the app may read. */
+  readonly uri: string
+  /** An image's size in pixels; 0 when unknown or not an image. */
+  readonly width?: number | undefined
+  readonly height?: number | undefined
+}
+
+/** What the person said about a reply. */
+export type ChatFeedback = 'good' | 'bad'
+
 /** One message as JavaScript gives it to the view. */
 export interface ChatMessageInput {
   readonly id: string
@@ -60,6 +81,10 @@ export interface ChatMessageInput {
   readonly blocks: ReadonlyArray<MdBlock>
   /** A line under the message, such as why a reply stopped. */
   readonly note?: string | undefined
+  /** Images and files sent with the message. Keep the same array between draws when they did not change. */
+  readonly attachments?: ReadonlyArray<ChatAttachment> | undefined
+  /** The feedback chosen for a reply; its action row shows it. */
+  readonly feedback?: ChatFeedback | undefined
 }
 
 // THE WIRE
@@ -81,12 +106,26 @@ export type WireBlock =
   | { readonly k: 'quote'; readonly blocks: ReadonlyArray<WireBlock> }
   | { readonly k: 'rule' }
 
+/** `w`, `h`: an image's size in pixels, left out when unknown. */
+export interface WireAttachment {
+  readonly id: string
+  readonly kind: 'image' | 'file'
+  readonly name: string
+  readonly size: number
+  readonly uri: string
+  readonly w?: number
+  readonly h?: number
+}
+
+/** `att` the attachments and `fb` the feedback, both left out when there are none. */
 export interface WireMessage {
   readonly id: string
   readonly role: 'user' | 'assistant'
   readonly status: ChatStatus
   readonly note: string
   readonly blocks: ReadonlyArray<WireBlock>
+  readonly att?: ReadonlyArray<WireAttachment>
+  readonly fb?: ChatFeedback
 }
 
 /** What `appendToMessage` carries: keep the first `keep` blocks, then these. */
@@ -100,8 +139,9 @@ export const WIRE_KEYS = {
   run: ['t', 'b', 'i', 'c', 'h'],
   block: ['k', 'runs', 'level', 'ordered', 'start', 'items', 'lang', 'code', 'blocks'],
   kinds: ['p', 'h', 'list', 'code', 'quote', 'rule'],
-  message: ['id', 'role', 'status', 'note', 'blocks'],
+  message: ['id', 'role', 'status', 'note', 'blocks', 'att', 'fb'],
   tail: ['keep', 'blocks'],
+  attachment: ['id', 'kind', 'name', 'size', 'uri', 'w', 'h'],
 } as const
 
 const toWireRun = (run: MdRun): WireRun => {
@@ -141,13 +181,52 @@ const convert = (block: MdBlock): WireBlock => {
   }
 }
 
-export const toWireMessage = (message: ChatMessageInput): WireMessage => ({
-  id: message.id,
-  role: message.role,
-  status: message.status,
-  note: message.note ?? '',
-  blocks: message.blocks.map(toWireBlock),
-})
+export const toWireAttachment = (attachment: ChatAttachment): WireAttachment => {
+  const out: { -readonly [K in keyof WireAttachment]: WireAttachment[K] } = {
+    id: attachment.id,
+    kind: attachment.kind,
+    name: attachment.name,
+    size: attachment.size,
+    uri: attachment.uri,
+  }
+  if ((attachment.width ?? 0) > 0 && (attachment.height ?? 0) > 0) {
+    out.w = attachment.width!
+    out.h = attachment.height!
+  }
+  return out
+}
+
+export const toWireMessage = (message: ChatMessageInput): WireMessage => {
+  const out: { -readonly [K in keyof WireMessage]: WireMessage[K] } = {
+    id: message.id,
+    role: message.role,
+    status: message.status,
+    note: message.note ?? '',
+    blocks: message.blocks.map(toWireBlock),
+  }
+  if (message.attachments !== undefined && message.attachments.length > 0) out.att = message.attachments.map(toWireAttachment)
+  if (message.feedback !== undefined) out.fb = message.feedback
+  return out
+}
+
+/** The composer's attachments, as `setComposerAttachments` takes them. */
+export const composerAttachmentsJson = (attachments: ReadonlyArray<ChatAttachment>): string =>
+  JSON.stringify(attachments.map(toWireAttachment))
+
+/** What `attachmentsPicked` carries in `text`: the wire attachments as JSON. Anything unreadable gives none. */
+export const readPickedAttachments = (json: string): Array<ChatAttachment> => {
+  try {
+    const parsed: unknown = JSON.parse(json)
+    if (!Array.isArray(parsed)) return []
+    return parsed.flatMap((item: Partial<WireAttachment>) =>
+      typeof item?.id === 'string' && (item.kind === 'image' || item.kind === 'file') && typeof item.name === 'string' && typeof item.uri === 'string'
+        ? [{ id: item.id, kind: item.kind, name: item.name, size: Number(item.size) || 0, uri: item.uri, width: Number(item.w) || 0, height: Number(item.h) || 0 }]
+        : [],
+    )
+  } catch {
+    return []
+  }
+}
 
 // THE PLAN
 
@@ -158,6 +237,9 @@ export type ChatOp =
 
 const sameIds = (a: ReadonlyArray<ChatMessageInput>, b: ReadonlyArray<ChatMessageInput>): boolean =>
   a.length === b.length && a.every((message, index) => message.id === b[index]!.id)
+
+const sameAttachments = (a: ReadonlyArray<ChatAttachment> | undefined, b: ReadonlyArray<ChatAttachment> | undefined): boolean =>
+  a === b || ((a?.length ?? 0) === 0 && (b?.length ?? 0) === 0)
 
 /** How many leading blocks are the same objects. */
 const keptBlocks = (a: ReadonlyArray<MdBlock>, b: ReadonlyArray<MdBlock>): number => {
@@ -177,7 +259,12 @@ export const planChat = (
   next.forEach((message, index) => {
     const before = previous[index]!
     if (before === message) return
-    const sameFrame = before.role === message.role && before.status === message.status && (before.note ?? '') === (message.note ?? '')
+    const sameFrame =
+      before.role === message.role &&
+      before.status === message.status &&
+      (before.note ?? '') === (message.note ?? '') &&
+      before.feedback === message.feedback &&
+      sameAttachments(before.attachments, message.attachments)
     if (sameFrame && before.blocks === message.blocks) return
     const keep = sameFrame ? keptBlocks(before.blocks, message.blocks) : 0
     if (sameFrame && keep === before.blocks.length && keep === message.blocks.length) return

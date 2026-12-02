@@ -24,7 +24,8 @@
  * reaches their duration.
  */
 import { FakeFluid } from 'nitro-fluid/testing'
-import { applyOps, type ChatOp, type WireMessage } from 'nitro-chat-view/wire'
+import { distanceToLatest, pinnedOffset, replyRoom, showsLatest } from 'nitro-chat-view/scroll'
+import { applyOps, type ChatAttachment, type ChatOp, readPickedAttachments, type WireBlock, type WireMessage } from 'nitro-chat-view/wire'
 
 import type {
   AnimationCurve,
@@ -426,7 +427,165 @@ export class FakeView
 
 /** A spring. `startAnimation()` makes its changes at once. */
 /** A call the host made on a chat view, as the wire's ops and the two calls that are not about messages. */
-export type FakeChatCall = ChatOp | { readonly op: 'setComposerText'; readonly text: string } | { readonly op: 'scrollToLatest' }
+export type FakeChatCall =
+  | ChatOp
+  | { readonly op: 'setComposerText'; readonly text: string }
+  | { readonly op: 'setComposerAttachments'; readonly json: string }
+  | { readonly op: 'scrollToLatest' }
+
+/** One measure of the fake chat list, after a call changed it. */
+export interface FakeChatFrame {
+  readonly offset: number
+  readonly contentHeight: number
+  readonly room: number
+  /** The pinned message's top in content coordinates, while one is pinned. */
+  readonly pinnedTop: number | undefined
+  readonly heights: Readonly<Record<string, number>>
+}
+
+const linesOf = (blocks: ReadonlyArray<WireBlock>): number =>
+  blocks.reduce((sum, block) => {
+    switch (block.k) {
+      case 'p':
+      case 'h':
+        return sum + Math.max(1, Math.ceil(block.runs.map(run => run.t).join('').length / 36))
+      case 'list':
+        return sum + block.items.reduce((inner, item) => inner + linesOf(item), 0)
+      case 'quote':
+        return sum + linesOf(block.blocks)
+      case 'code':
+        return sum + block.code.split('\n').length + 1
+      case 'rule':
+        return sum + 1
+    }
+  }, 0)
+
+/**
+ * The native list's scrolling on the fake phone: the same rules as
+ * `ios/ChatSurface.swift`, through nitro-chat-view's `scroll` math, over
+ * made-up heights (22 points a line of 36 characters, a row of attachments
+ * 110, an action row 32 under a finished reply). The phone is 800 points
+ * tall, 8 on top, 100 covered by the composer.
+ */
+export class FakeChatGeometry {
+  readonly boundsHeight = 800
+  readonly insetTop = 8
+  readonly cover = 100
+  offset = 0
+  room = 0
+  latestShown = false
+  isSendScrolling = false
+  isHoldingPin = false
+  pinnedId: string | undefined
+  readonly frames: Array<FakeChatFrame> = []
+  private messages: ReadonlyArray<WireMessage> = []
+  private animatingTo: number | undefined
+  private tops = new Map<string, number>()
+  private contentHeight = 0
+
+  static heightOf(message: WireMessage): number {
+    if (message.status === 'waiting') return 40
+    const attachments = message.att === undefined || message.att.length === 0 ? 0 : 110 * Math.ceil(message.att.length / 3)
+    const actions = message.role === 'assistant' && message.status === 'done' ? 32 : 0
+    return 12 + 22 * linesOf(message.blocks) + attachments + actions
+  }
+
+  /** After a call: a new user message on a list that had messages is pinned, as the native view does. */
+  changed(op: ChatOp['op'], before: ReadonlyArray<WireMessage>, after: ReadonlyArray<WireMessage>): void {
+    this.messages = after
+    const isFirst = before.length === 0 && after.length > 0
+    const known = new Set(before.map(message => message.id))
+    const newUser = op === 'setMessages' && before.length > 0 ? after.findLast(message => message.role === 'user' && !known.has(message.id)) : undefined
+    if (this.pinnedId !== undefined && !after.some(message => message.id === this.pinnedId)) this.pinnedId = undefined
+    this.layout()
+    if (isFirst) this.offset = this.clamp(Number.POSITIVE_INFINITY)
+    if (newUser !== undefined) this.pin(newUser.id)
+    this.measure()
+  }
+
+  /** Where a message's top is on screen, in points from the list's top. */
+  screenTopOf(id: string): number | undefined {
+    const top = this.tops.get(id)
+    return top === undefined ? undefined : top - this.offset
+  }
+
+  /** The send animation lands. */
+  finishScrollAnimation(): void {
+    if (this.animatingTo !== undefined) this.offset = this.animatingTo
+    this.animatingTo = undefined
+    this.isSendScrolling = false
+    this.measure()
+  }
+
+  /** A finger scrolls the list by `dy` points (down the content for positive). */
+  drag(dy: number): void {
+    this.isHoldingPin = false
+    this.isSendScrolling = false
+    this.animatingTo = undefined
+    this.offset = this.clamp(this.offset + dy)
+    this.measure()
+  }
+
+  toLatest(): void {
+    this.isHoldingPin = false
+    this.offset = this.clamp(Number.POSITIVE_INFINITY)
+    this.measure()
+  }
+
+  private pin(id: string): void {
+    this.pinnedId = id
+    this.isHoldingPin = true
+    this.layout()
+    const top = this.tops.get(id)
+    if (top === undefined) return
+    const target = this.clamp(pinnedOffset({ pinnedTop: top, insetTop: this.insetTop }))
+    if (Math.abs(target - this.offset) <= 0.5) return
+    this.isSendScrolling = true
+    this.animatingTo = target
+  }
+
+  private layout(): void {
+    let y = 0
+    this.tops = new Map()
+    const heights: Record<string, number> = {}
+    for (const message of this.messages) {
+      this.tops.set(message.id, y)
+      heights[message.id] = FakeChatGeometry.heightOf(message)
+      y += heights[message.id]!
+    }
+    this.contentHeight = y
+    const pinnedTop = this.pinnedId === undefined ? undefined : this.tops.get(this.pinnedId)
+    const viewport = this.boundsHeight - this.insetTop - this.cover
+    this.room = pinnedTop === undefined ? 0 : replyRoom({ viewport, contentHeight: y, pinnedTop })
+    this.heights = heights
+  }
+
+  private heights: Record<string, number> = {}
+
+  private measure(): void {
+    this.layout()
+    const pinnedTop = this.pinnedId === undefined ? undefined : this.tops.get(this.pinnedId)
+    if (this.isHoldingPin && !this.isSendScrolling && this.room > 0 && pinnedTop !== undefined) {
+      this.offset = this.clamp(pinnedOffset({ pinnedTop, insetTop: this.insetTop }))
+    } else {
+      this.offset = this.clamp(this.offset)
+    }
+    const distance = distanceToLatest({
+      offset: this.offset,
+      contentHeight: this.contentHeight,
+      insetBottom: this.cover + this.room,
+      boundsHeight: this.boundsHeight,
+    })
+    this.latestShown = showsLatest({ shown: this.latestShown, distance, isSendScrolling: this.isSendScrolling })
+    this.frames.push({ offset: this.offset, contentHeight: this.contentHeight, room: this.room, pinnedTop, heights: this.heights })
+  }
+
+  private clamp(y: number): number {
+    const low = -this.insetTop
+    const high = Math.max(low, this.contentHeight + this.cover + this.room - this.boundsHeight)
+    return Math.min(high, Math.max(low, y))
+  }
+}
 
 /**
  * `nitro-chat-view`'s view on the fake phone. It records every call, keeps
@@ -442,14 +601,20 @@ export class FakeChatView extends FakeView implements NChatView {
   notice = ''
   /** What the composer shows. */
   composerText = ''
+  /** The attachments over the composer's field. */
+  composerAttachments: ReadonlyArray<ChatAttachment> = []
   readonly calls: Array<FakeChatCall> = []
   /** The messages the native view would show now. */
   shown: ReadonlyArray<WireMessage> = []
+  /** The list's scrolling, by the native view's rules. */
+  readonly scroll = new FakeChatGeometry()
   private listener: ((event: NChatViewEvent) => void) | undefined
 
   private apply(op: ChatOp): void {
     this.calls.push(op)
+    const before = this.shown
     this.shown = applyOps(this.shown, [op])
+    this.scroll.changed(op.op, before, this.shown)
   }
 
   setMessages(json: string): void {
@@ -465,8 +630,13 @@ export class FakeChatView extends FakeView implements NChatView {
     this.calls.push({ op: 'setComposerText', text })
     this.composerText = text
   }
+  setComposerAttachments(json: string): void {
+    this.calls.push({ op: 'setComposerAttachments', json })
+    this.composerAttachments = readPickedAttachments(json)
+  }
   scrollToLatest(): void {
     this.calls.push({ op: 'scrollToLatest' })
+    this.scroll.toLatest()
   }
   setOnEvent(listener: (event: NChatViewEvent) => void): void {
     this.listener = listener
@@ -493,6 +663,44 @@ export class FakeChatView extends FakeView implements NChatView {
   pressSend(): void {
     if (this.isStreaming) this.emit('stopPressed')
     else this.emit('send', { text: this.composerText })
+  }
+
+  /** A button in a reply's action row, or an item in a user message's menu. */
+  messageAction(id: string, action: 'copy' | 'retry' | 'good' | 'bad' | 'share' | 'edit' | 'reply'): void {
+    this.emit('contextAction', { id, action })
+  }
+
+  /** The person selects `text` in message `id` and picks "Ask Sam about this". */
+  askAbout(id: string, text: string): void {
+    this.emit('askAbout', { id, text })
+  }
+
+  /** Files in the attach menu. */
+  pressAttachFiles(): void {
+    this.emit('attachPressed', { action: 'files' })
+  }
+
+  /** Photos or a camera picture were picked natively: they come as wire attachments in JSON. */
+  pickPhotos(photos: ReadonlyArray<{ readonly name: string; readonly size: number; readonly width: number; readonly height: number }>): void {
+    const json = JSON.stringify(
+      photos.map((photo, index) => ({
+        id: `photo-${this.picks}-${index}`,
+        kind: 'image',
+        name: photo.name,
+        size: photo.size,
+        uri: `file:///tmp/NitroChatAttachments/${photo.name}`,
+        w: photo.width,
+        h: photo.height,
+      })),
+    )
+    this.picks++
+    this.emit('attachmentsPicked', { text: json })
+  }
+  private picks = 0
+
+  /** The remove button on a composer attachment. */
+  removeAttachment(id: string): void {
+    this.emit('attachmentRemoved', { id })
   }
 }
 

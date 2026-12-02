@@ -77,6 +77,11 @@ final class HybridChatView: HybridChatViewSpec {
     onMain { [view] in view.composer.setText(text) }
   }
 
+  func setComposerAttachments(json: String) throws {
+    guard let attachments = ChatWire.attachments(json) else { return }
+    onMain { [view] in view.setComposerAttachments(attachments) }
+  }
+
   func scrollToLatest(animated: Bool) throws {
     onMain { [view] in view.scrollToLatest(animated: animated) }
   }

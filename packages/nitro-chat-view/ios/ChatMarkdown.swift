@@ -10,7 +10,8 @@
 
 internal import UIKit
 
-/// The attribute that marks a link. Its value is the address. The cell finds it under a tap.
+/// The attribute that marks a link. Its value is the address. Reply text also carries UIKit's
+/// `.link`, so its selectable text view opens links with a tap (ChatTextView).
 let chatLinkAttribute = NSAttributedString.Key("NitroChatLink")
 
 enum ChatPiece: Equatable {
@@ -25,6 +26,8 @@ struct ChatTextStyle {
   var bodySize: CGFloat = 16
   var lineSpacing: CGFloat = 3
   var paragraphSpacing: CGFloat = 10
+  /// Links get UIKit's `.link` attribute (reply text views); user bubbles are labels and show links as typed.
+  var tappableLinks = false
 }
 
 enum ChatMarkdown {
@@ -158,6 +161,9 @@ enum ChatMarkdown {
           // An empty address is still streaming in: drawn as a link, not yet tappable.
           if href.isEmpty == false {
             attributes[chatLinkAttribute] = href
+            if style.tappableLinks, let url = URL(string: href) {
+              attributes[.link] = url
+            }
           }
         }
         text.append(NSAttributedString(string: run.t, attributes: attributes))

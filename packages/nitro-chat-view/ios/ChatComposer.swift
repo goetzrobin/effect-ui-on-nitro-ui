@@ -6,6 +6,11 @@
 //  then scrolls, mic, and Send (Stop while a reply streams). Liquid Glass
 //  behind it on iOS 26 and later, a blur before that.
 //
+//  Attach opens a menu: Photo library, Camera (only where there is a
+//  camera) and Files. Attachments waiting for Send show over the field as
+//  thumbnails and chips with remove buttons; JavaScript owns that list
+//  and sets it through setAttachments, as it does the text.
+//
 //  The composer does not clear itself on Send: JavaScript owns the text
 //  and sets it back to empty through setComposerText.
 //
@@ -16,11 +21,15 @@ final class ChatComposer: UIView, UITextViewDelegate {
   var onSend: ((String) -> Void)?
   var onChange: ((String) -> Void)?
   var onMic: (() -> Void)?
-  var onAttach: (() -> Void)?
+  /// An item of the attach menu: `photos`, `camera` or `files`.
+  var onAttachSource: ((String) -> Void)?
+  var onRemoveAttachment: ((String) -> Void)?
   var onStop: (() -> Void)?
 
   let textView = UITextView()
   private let background: UIVisualEffectView
+  private let column = UIStackView()
+  private let attachments = ComposerAttachmentsView()
   private let stack = UIStackView()
   private let placeholderLabel = UILabel()
   private let attachButton = UIButton(type: .system)
@@ -58,7 +67,8 @@ final class ChatComposer: UIView, UITextViewDelegate {
     configure(attachButton, symbol: "plus", filled: false)
     configure(micButton, symbol: "mic.fill", filled: false)
     configure(sendButton, symbol: "arrow.up", filled: true)
-    attachButton.addTarget(self, action: #selector(attachTapped), for: .touchUpInside)
+    attachButton.menu = attachMenu()
+    attachButton.showsMenuAsPrimaryAction = true
     micButton.addTarget(self, action: #selector(micTapped), for: .touchUpInside)
     sendButton.addTarget(self, action: #selector(sendTapped), for: .touchUpInside)
     attachButton.accessibilityLabel = "Attach"
@@ -72,7 +82,15 @@ final class ChatComposer: UIView, UITextViewDelegate {
     for view in [attachButton, textView, micButton, sendButton] as [UIView] {
       stack.addArrangedSubview(view)
     }
-    background.contentView.addSubview(stack)
+    attachments.isHidden = true
+    attachments.onRemove = { [weak self] id in self?.onRemoveAttachment?(id) }
+    column.axis = .vertical
+    column.alignment = .fill
+    column.spacing = 2
+    column.translatesAutoresizingMaskIntoConstraints = false
+    column.addArrangedSubview(attachments)
+    column.addArrangedSubview(stack)
+    background.contentView.addSubview(column)
 
     heightConstraint = textView.heightAnchor.constraint(equalToConstant: minHeight)
     NSLayoutConstraint.activate([
@@ -80,10 +98,10 @@ final class ChatComposer: UIView, UITextViewDelegate {
       background.bottomAnchor.constraint(equalTo: bottomAnchor),
       background.leadingAnchor.constraint(equalTo: leadingAnchor),
       background.trailingAnchor.constraint(equalTo: trailingAnchor),
-      stack.topAnchor.constraint(equalTo: background.contentView.topAnchor, constant: 4),
-      stack.bottomAnchor.constraint(equalTo: background.contentView.bottomAnchor, constant: -4),
-      stack.leadingAnchor.constraint(equalTo: background.contentView.leadingAnchor, constant: 4),
-      stack.trailingAnchor.constraint(equalTo: background.contentView.trailingAnchor, constant: -4),
+      column.topAnchor.constraint(equalTo: background.contentView.topAnchor, constant: 4),
+      column.bottomAnchor.constraint(equalTo: background.contentView.bottomAnchor, constant: -4),
+      column.leadingAnchor.constraint(equalTo: background.contentView.leadingAnchor, constant: 4),
+      column.trailingAnchor.constraint(equalTo: background.contentView.trailingAnchor, constant: -4),
       heightConstraint,
       placeholderLabel.leadingAnchor.constraint(equalTo: textView.leadingAnchor, constant: textInsets.left + textView.textContainer.lineFragmentPadding),
       placeholderLabel.topAnchor.constraint(equalTo: textView.topAnchor, constant: textInsets.top),
@@ -116,6 +134,23 @@ final class ChatComposer: UIView, UITextViewDelegate {
     ])
   }
 
+  /// Photo library, Camera and Files. Camera is offered only where there is one (not on the simulator).
+  private func attachMenu() -> UIMenu {
+    let photos = UIAction(title: "Photo library", image: UIImage(systemName: "photo.on.rectangle")) { [weak self] _ in
+      self?.onAttachSource?("photos")
+    }
+    let camera = UIAction(title: "Camera", image: UIImage(systemName: "camera")) { [weak self] _ in
+      self?.onAttachSource?("camera")
+    }
+    if ChatAttachmentPicker.canUseCamera == false {
+      camera.attributes = .disabled
+    }
+    let files = UIAction(title: "Files", image: UIImage(systemName: "folder")) { [weak self] _ in
+      self?.onAttachSource?("files")
+    }
+    return UIMenu(title: "", children: [photos, camera, files])
+  }
+
   private var minHeight: CGFloat { ceil(font.lineHeight) + textInsets.top + textInsets.bottom }
   private var maxHeight: CGFloat { ceil(font.lineHeight * maxLines) + textInsets.top + textInsets.bottom }
 
@@ -142,6 +177,16 @@ final class ChatComposer: UIView, UITextViewDelegate {
     let config = UIImage.SymbolConfiguration(pointSize: 15, weight: .semibold)
     sendButton.setImage(UIImage(systemName: streaming ? "stop.fill" : "arrow.up", withConfiguration: config), for: .normal)
     sendButton.accessibilityLabel = streaming ? "Stop" : "Send"
+  }
+
+  /// The attachments waiting for Send. The composer grows by their row; the chat view moves its inset in its own layout pass.
+  func setAttachments(_ list: [WireAttachment]) {
+    attachments.set(list)
+    let hidden = list.isEmpty
+    if attachments.isHidden != hidden {
+      attachments.isHidden = hidden
+      superview?.setNeedsLayout()
+    }
   }
 
   /// Sets the text when it differs, with the caret at the end. Sends no change event.
@@ -197,9 +242,5 @@ final class ChatComposer: UIView, UITextViewDelegate {
 
   @objc private func micTapped() {
     onMic?()
-  }
-
-  @objc private func attachTapped() {
-    onAttach?()
   }
 }

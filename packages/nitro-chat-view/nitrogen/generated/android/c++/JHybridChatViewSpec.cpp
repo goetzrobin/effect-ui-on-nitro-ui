@@ -37,6 +37,7 @@ namespace margelo::nitro::chat {
       clazz.registerHybridMethod("setMessage", &JHybridChatViewSpec::setMessage);
       clazz.registerHybridMethod("appendToMessage", &JHybridChatViewSpec::appendToMessage);
       clazz.registerHybridMethod("setComposerText", &JHybridChatViewSpec::setComposerText);
+      clazz.registerHybridMethod("setComposerAttachments", &JHybridChatViewSpec::setComposerAttachments);
       clazz.registerHybridMethod("scrollToLatest", &JHybridChatViewSpec::scrollToLatest);
       clazz.registerHybridMethod("setOnEvent", &JHybridChatViewSpec::setOnEvent);
       clazz.registerHybridConstructor(&JHybridChatViewSpec::constructor);
@@ -140,6 +141,10 @@ namespace margelo::nitro::chat {
   void JHybridChatViewSpec::setComposerText(const jni::local_ref<jni::JString>& text) {
     static const auto __method = CxxPart::getClass()->getNonvirtualMethod<void(jni::alias_ref<jni::JString> /* text */)>("setComposerText");
     __method(_javaPart, CxxPart::getClass(), text);
+  }
+  void JHybridChatViewSpec::setComposerAttachments(const jni::local_ref<jni::JString>& json) {
+    static const auto __method = CxxPart::getClass()->getNonvirtualMethod<void(jni::alias_ref<jni::JString> /* json */)>("setComposerAttachments");
+    __method(_javaPart, CxxPart::getClass(), json);
   }
   void JHybridChatViewSpec::scrollToLatest(jboolean animated) {
     static const auto __method = CxxPart::getClass()->getNonvirtualMethod<void(jboolean /* animated */)>("scrollToLatest");

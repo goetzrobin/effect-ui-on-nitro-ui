@@ -88,6 +88,13 @@ namespace margelo::nitro::chat {
     }
   }
 
+  void HybridChatViewSpecSwift::setComposerAttachments(const swift::String& json) {
+    auto __result = _swiftPart.setComposerAttachments(json);
+    if (__result.hasError()) [[unlikely]] {
+      std::rethrow_exception(__result.error());
+    }
+  }
+
   void HybridChatViewSpecSwift::scrollToLatest(bool animated) {
     auto __result = _swiftPart.scrollToLatest(animated);
     if (__result.hasError()) [[unlikely]] {
@@ -125,6 +132,7 @@ namespace margelo::nitro::chat {
       clazz.registerHybridMethod("setMessage", &HybridChatViewSpecSwift::setMessage);
       clazz.registerHybridMethod("appendToMessage", &HybridChatViewSpecSwift::appendToMessage);
       clazz.registerHybridMethod("setComposerText", &HybridChatViewSpecSwift::setComposerText);
+      clazz.registerHybridMethod("setComposerAttachments", &HybridChatViewSpecSwift::setComposerAttachments);
       clazz.registerHybridMethod("scrollToLatest", &HybridChatViewSpecSwift::scrollToLatest);
       clazz.registerHybridMethod("setOnEvent", &HybridChatViewSpecSwift::setOnEvent);
       clazz.registerHybridConstructor(&HybridChatViewSpecSwift::constructor);

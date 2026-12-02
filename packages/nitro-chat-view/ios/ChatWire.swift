@@ -64,16 +64,44 @@ indirect enum WireBlock: Decodable, Equatable {
   }
 }
 
+/// A picked image or file. Encoded too: the composer sends picked photos to JavaScript in this shape.
+struct WireAttachment: Codable, Equatable {
+  let id: String
+  /// `image` or `file`.
+  let kind: String
+  let name: String
+  /// Bytes.
+  let size: Double
+  /// A file:// URL to a copy the app may read.
+  let uri: String
+  /// An image's size in pixels, when known.
+  let w: Double?
+  let h: Double?
+
+  var isImage: Bool { kind == "image" }
+  var fileURL: URL? {
+    guard let url = URL(string: uri), url.isFileURL else { return nil }
+    return url
+  }
+}
+
 struct WireMessage: Decodable, Equatable {
   let id: String
   let role: String
   let status: String
   let note: String
   var blocks: [WireBlock]
+  /// Attachments; left out when none.
+  let att: [WireAttachment]?
+  /// Feedback on a reply: `good`, `bad`, or left out.
+  let fb: String?
 
   var isUser: Bool { role == "user" }
   var isWaiting: Bool { status == "waiting" }
   var isStreaming: Bool { status == "streaming" }
+  var isDone: Bool { status == "done" }
+  var attachments: [WireAttachment] { att ?? [] }
+  var feedback: String { fb ?? "" }
 }
 
 struct WireTail: Decodable {
@@ -94,6 +122,16 @@ enum ChatWire {
 
   static func tail(_ json: String) -> WireTail? {
     decode(WireTail.self, json)
+  }
+
+  static func attachments(_ json: String) -> [WireAttachment]? {
+    decode([WireAttachment].self, json)
+  }
+
+  /// Picked attachments as JSON, for the `attachmentsPicked` event's text.
+  static func json(_ attachments: [WireAttachment]) -> String {
+    guard let data = try? JSONEncoder().encode(attachments), let text = String(data: data, encoding: .utf8) else { return "[]" }
+    return text
   }
 
   private static func decode<T: Decodable>(_ type: T.Type, _ json: String) -> T? {

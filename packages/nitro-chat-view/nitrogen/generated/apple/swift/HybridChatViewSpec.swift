@@ -25,6 +25,7 @@ public protocol HybridChatViewSpec_protocol: HybridChatViewSpec_base, HybridObje
   func setMessage(id: String, json: String) throws -> Void
   func appendToMessage(id: String, json: String) throws -> Void
   func setComposerText(text: String) throws -> Void
+  func setComposerAttachments(json: String) throws -> Void
   func scrollToLatest(animated: Bool) throws -> Void
   func setOnEvent(listener: any Callback<(/* event */ ChatViewEvent), Void>) throws -> Void
 

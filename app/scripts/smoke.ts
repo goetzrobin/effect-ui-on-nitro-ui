@@ -316,6 +316,33 @@ try {
     'native chat sent the reply as tails, not the whole list each time',
     (chat?.calls.filter(call => call.op === 'appendToMessage').length ?? 0) > 0 && (chat?.calls.filter(call => call.op === 'setMessages').length ?? 99) <= 4,
   )
+  check('native chat pinned the sent message without showing the latest button', chat?.scroll.pinnedId !== undefined && chat.scroll.latestShown === false)
+  const lastReply = () => (chat?.shown ?? []).findLast(each => each.role === 'assistant')
+  const replied = lastReply()?.id ?? ''
+  chat?.messageAction(replied, 'good')
+  check('native chat, Good is recorded and drawn on the reply', await waitFor(() => lastReply()?.fb === 'good'))
+  chat?.messageAction(replied, 'retry')
+  check('native chat, Retry writes a new reply in place of the old', await waitFor(() => lastReply()?.id !== replied && lastReply()?.status === 'done' && chat?.isStreaming === false, 10_000))
+  check('native chat, the old reply is gone', !(chat?.shown ?? []).some(each => each.id === replied))
+  const asked = (chat?.shown ?? []).findLast(each => each.role === 'user')
+  chat?.messageAction(asked?.id ?? '', 'edit')
+  check('native chat, Edit puts the message back in the composer', await waitFor(() => chat?.composerText === 'Plan my week'))
+  chat?.askAbout(lastReply()?.id ?? '', 'easy run')
+  check('native chat, Ask Sam about this quotes the selection', await waitFor(() => chat?.composerText.startsWith('> easy run\n\n') === true))
+  chat?.pickPhotos([{ name: 'IMG_7.heic', size: 2_400_000, width: 4032, height: 3024 }])
+  check('native chat, a picked photo waits over the composer', await waitFor(() => chat?.composerAttachments.map(each => each.name).join() === 'IMG_7.heic'))
+  chat?.pressAttachFiles()
+  check('native chat, Files adds the picked document', await waitFor(() => chat?.composerAttachments.length === 2))
+  chat?.typeText('See these')
+  await wait(50)
+  chat?.pressSend()
+  const withFiles = () => (chat?.shown ?? []).find(each => each.role === 'user' && (each.att?.length ?? 0) === 2)
+  check('native chat, the message carries the photo and the file', await waitFor(() => withFiles() !== undefined && chat?.composerAttachments.length === 0))
+  check(
+    'native chat, the reply names both files',
+    await waitFor(() => said().some(text => text.startsWith('I have your file IMG_7.heic and ')), 10_000),
+  )
+  check('native chat ends the reply to the files', await waitFor(() => chat?.isStreaming === false, 10_000))
   const errors = logged.filter(line => line.startsWith('error') || line.startsWith('warn'))
   check(`no errors or warnings logged${errors.length > 0 ? `: ${errors.join(' | ')}` : ''}`, errors.length === 0)
 } catch (error) {

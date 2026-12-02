@@ -20,9 +20,24 @@ sealed class WireBlock {
   object Unknown : WireBlock()
 }
 
-data class WireMessage(val id: String, val role: String, val status: String, val note: String, val blocks: List<WireBlock>) {
+/** A picked image or file; `w` and `h` are an image's pixels, 0 when unknown. */
+data class WireAttachment(val id: String, val kind: String, val name: String, val size: Long, val uri: String, val w: Int, val h: Int) {
+  val isImage: Boolean get() = kind == "image"
+}
+
+data class WireMessage(
+  val id: String,
+  val role: String,
+  val status: String,
+  val note: String,
+  val blocks: List<WireBlock>,
+  val attachments: List<WireAttachment> = emptyList(),
+  /** `good`, `bad`, or empty. */
+  val feedback: String = "",
+) {
   val isUser: Boolean get() = role == "user"
   val isWaiting: Boolean get() = status == "waiting"
+  val isDone: Boolean get() = status == "done"
 }
 
 data class WireTail(val keep: Int, val blocks: List<WireBlock>)
@@ -41,6 +56,8 @@ object ChatWire {
     val obj = JSONObject(json)
     WireTail(obj.optInt("keep", 0), blocks(obj.optJSONArray("blocks")))
   }
+
+  fun attachments(json: String): List<WireAttachment>? = read(json) { attachments(JSONArray(json)) }
 
   /** Keeps the first `keep` blocks and puts the tail's blocks after them, as applyOps in src/wire.ts does. */
   fun apply(tail: WireTail, message: WireMessage): WireMessage {
@@ -62,7 +79,24 @@ object ChatWire {
     status = obj.optString("status", "done"),
     note = obj.optString("note", ""),
     blocks = blocks(obj.optJSONArray("blocks")),
+    attachments = attachments(obj.optJSONArray("att")),
+    feedback = obj.optString("fb", ""),
   )
+
+  private fun attachments(array: JSONArray?): List<WireAttachment> =
+    if (array == null) emptyList()
+    else (0 until array.length()).map {
+      val item = array.getJSONObject(it)
+      WireAttachment(
+        id = item.optString("id", ""),
+        kind = item.optString("kind", "file"),
+        name = item.optString("name", ""),
+        size = item.optLong("size", 0),
+        uri = item.optString("uri", ""),
+        w = item.optInt("w", 0),
+        h = item.optInt("h", 0),
+      )
+    }
 
   private fun blocks(array: JSONArray?): List<WireBlock> =
     if (array == null) emptyList() else (0 until array.length()).map { block(array.getJSONObject(it)) }

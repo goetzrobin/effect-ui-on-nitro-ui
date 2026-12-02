@@ -23,7 +23,10 @@ enum class ChatViewEventKind(@DoNotStrip @Keep val value: Int) {
   STOPPRESSED(4),
   LINKPRESSED(5),
   CONTEXTACTION(6),
-  SCROLLEDAWAY(7);
+  SCROLLEDAWAY(7),
+  ASKABOUT(8),
+  ATTACHMENTSPICKED(9),
+  ATTACHMENTREMOVED(10);
 
   /**
    * Get the String value this ChatViewEventKind represents.
@@ -39,6 +42,9 @@ enum class ChatViewEventKind(@DoNotStrip @Keep val value: Int) {
         LINKPRESSED -> "linkPressed"
         CONTEXTACTION -> "contextAction"
         SCROLLEDAWAY -> "scrolledAway"
+        ASKABOUT -> "askAbout"
+        ATTACHMENTSPICKED -> "attachmentsPicked"
+        ATTACHMENTREMOVED -> "attachmentRemoved"
       }
 
   override fun toString(): String = stringValue
@@ -58,6 +64,9 @@ enum class ChatViewEventKind(@DoNotStrip @Keep val value: Int) {
         "linkPressed" -> LINKPRESSED
         "contextAction" -> CONTEXTACTION
         "scrolledAway" -> SCROLLEDAWAY
+        "askAbout" -> ASKABOUT
+        "attachmentsPicked" -> ATTACHMENTSPICKED
+        "attachmentRemoved" -> ATTACHMENTREMOVED
         else -> null
       }
   }

@@ -87,6 +87,7 @@ namespace margelo::nitro::chat {
     void setMessage(const jni::local_ref<jni::JString>& id, const jni::local_ref<jni::JString>& json);
     void appendToMessage(const jni::local_ref<jni::JString>& id, const jni::local_ref<jni::JString>& json);
     void setComposerText(const jni::local_ref<jni::JString>& text);
+    void setComposerAttachments(const jni::local_ref<jni::JString>& json);
     void scrollToLatest(jboolean animated);
     void setOnEvent(const jni::local_ref<JCallback<margelo::nitro::chat::JCallback_void_ChatViewEvent::JavaPart>>& listener);
 

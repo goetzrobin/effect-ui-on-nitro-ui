@@ -78,6 +78,10 @@ abstract class HybridChatViewSpec: com.margelo.nitro.renderer.HybridViewSpec() {
 
   @DoNotStrip
   @Keep
+  abstract fun setComposerAttachments(json: String): Unit
+
+  @DoNotStrip
+  @Keep
   abstract fun scrollToLatest(animated: Boolean): Unit
 
   @DoNotStrip

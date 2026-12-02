@@ -10,8 +10,8 @@ import { resolve } from 'node:path'
 export const usageStrings: ReadonlyArray<readonly [key: string, text: string]> = [
   ['NSMicrophoneUsageDescription', 'The System and Chat screens listen to you to turn speech into text.'],
   ['NSSpeechRecognitionUsageDescription', 'The System and Chat screens turn what you say into text.'],
-  ['NSCameraUsageDescription', 'The System screen shows the camera and takes a photo.'],
-  ['NSPhotoLibraryUsageDescription', 'The System screen can pick an image to read.'],
+  ['NSCameraUsageDescription', 'The System screen shows the camera, and Native chat takes a photo to send.'],
+  ['NSPhotoLibraryUsageDescription', 'The System screen can pick an image to read, and Native chat sends photos you pick.'],
 ]
 
 export const androidPermissions: ReadonlyArray<string> = ['android.permission.RECORD_AUDIO', 'android.permission.CAMERA']

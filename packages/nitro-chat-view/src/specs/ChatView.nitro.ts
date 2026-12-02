@@ -35,6 +35,8 @@ export declare class ChatView extends View {
   appendToMessage(id: string, json: string): void
   /** Sets the composer's text when it differs from what is there, keeping the caret at the end. */
   setComposerText(text: string): void
+  /** The attachments waiting in the composer, shown as thumbnails and chips with remove buttons: a JSON array of wire attachments. */
+  setComposerAttachments(json: string): void
   /** Scrolls to the newest content. */
   scrollToLatest(animated: boolean): void
   /** The one listener for every event. Called on the main thread. */
