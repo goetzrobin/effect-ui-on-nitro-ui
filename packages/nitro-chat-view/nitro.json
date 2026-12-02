@@ -1,0 +1,13 @@
+{
+  "$schema": "https://nitro.margelo.com/nitro.schema.json",
+  "environment": "bare",
+  "cxxNamespace": ["chat"],
+  "apple": {
+    "moduleName": "NitroChatView"
+  },
+  "android": {
+    "namespace": ["chat"],
+    "cxxLibName": "NitroChatView"
+  },
+  "ignorePaths": ["**/node_modules", "**/.build", "**/.swiftpm", "**/test"]
+}
