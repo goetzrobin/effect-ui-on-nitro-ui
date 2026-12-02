@@ -187,7 +187,7 @@ const textContent = (node: NitroNode): string => {
 
 export const makeHost = (natives: Natives, rootView: NView): NitroHostHandle => {
   const layout = natives.layout
-  const stats: Nitro.HostStats = { created: 0, released: 0, dispatched: 0, commits: 0, layouts: 0, cellRenders: 0 }
+  const stats: Nitro.HostStats = { created: 0, released: 0, dispatched: 0, commits: 0, layouts: 0, cellRenders: 0, shaders: 0 }
   const root = new NitroNode('element', '#root', rootView)
   const changed = new Set<NitroNode>()
   const labels = new Set<NitroNode>()
@@ -286,6 +286,7 @@ export const makeHost = (natives: Natives, rootView: NView): NitroHostHandle => 
     stats.released++
     for (const subscription of node.subscriptions) subscription.remove()
     node.subscriptions = []
+    if (shaders.delete(node)) stats.shaders = shaders.size
     node.menu?.remove()
     node.menu = undefined
     node.menuActions = undefined
@@ -872,7 +873,10 @@ export const makeHost = (natives: Natives, rootView: NView): NitroHostHandle => 
     createElement(tag, props) {
       const { view, content, shader, sheet } = createView(tag, props)
       const node = new NitroNode('element', tag, view, content)
-      if (shader !== undefined) shaders.set(node, shader)
+      if (shader !== undefined) {
+        shaders.set(node, shader)
+        stats.shaders = shaders.size
+      }
       if (sheet !== undefined) {
         node.sheet = sheet
         listenToSheet(node, sheet)

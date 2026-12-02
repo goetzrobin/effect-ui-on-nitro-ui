@@ -368,6 +368,8 @@ export type HostStats = {
   commits: number
   layouts: number
   cellRenders: number
+  /** Shader views the host is driving now. */
+  shaders: number
 }
 
 /**

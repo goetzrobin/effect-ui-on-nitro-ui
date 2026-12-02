@@ -89,6 +89,17 @@ describe('the playground', () => {
       }),
     ))
 
+  it('shaders: leaving the screen lets go of every shader view it made', () =>
+    run(
+      Effect.gen(function* () {
+        const { app } = yield* start()
+        yield* open(app, 'Shaders')
+        expect(app.handle.stats.shaders).toBeGreaterThan(0)
+        yield* app.press('back')
+        expect(app.handle.stats.shaders).toBe(0)
+      }),
+    ))
+
   it('typing: the echo follows the field, the limit cuts the field, Clear empties it', () =>
     run(
       Effect.gen(function* () {
