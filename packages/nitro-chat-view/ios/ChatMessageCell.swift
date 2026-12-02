@@ -146,7 +146,7 @@ final class ChatMessageCell: UICollectionViewCell, UIContextMenuInteractionDeleg
           views.append(label)
         } else {
           let textView = (reuse as? ChatTextView) ?? makeTextView()
-          textView.setText(text)
+          textView.showText(text)
           views.append(textView)
         }
       case .code(let lang, let code):
@@ -244,7 +244,8 @@ final class ChatTextView: UITextView {
     fatalError("init(coder:) is not used")
   }
 
-  func setText(_ text: NSAttributedString) {
+  /// Not `setText`: that would clash with UITextView's own Objective-C setter for `text`.
+  func showText(_ text: NSAttributedString) {
     if attributedText != text {
       attributedText = text
       invalidateIntrinsicContentSize()

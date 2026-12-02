@@ -112,7 +112,7 @@ class ChatSurface(context: Context) : FrameLayout(context) {
     addView(latestButton, LayoutParams(dp(36), dp(36), Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL))
 
     // The composer rides on the keyboard frame by frame; the list's bottom padding follows at the end.
-    ViewCompat.setWindowInsetsAnimationCallback(this, object : WindowInsetsAnimationCompat.Callback(DISPATCH_MODE_STOP) {
+    ViewCompat.setWindowInsetsAnimationCallback(this, object : WindowInsetsAnimationCompat.Callback(WindowInsetsAnimationCompat.Callback.DISPATCH_MODE_STOP) {
       override fun onProgress(insets: WindowInsetsCompat, running: List<WindowInsetsAnimationCompat>): WindowInsetsCompat {
         moveWithKeyboard(insets)
         return insets
@@ -289,10 +289,10 @@ class ChatSurface(context: Context) : FrameLayout(context) {
       pulse = null
       bubble.removeAllViews()
       val user = message.isUser
-      (bubble.layoutParams as LinearLayout.LayoutParams).apply {
+      bubble.layoutParams = (bubble.layoutParams as LinearLayout.LayoutParams).apply {
         width = if (user) ViewGroup.LayoutParams.WRAP_CONTENT else ViewGroup.LayoutParams.MATCH_PARENT
         gravity = if (user) Gravity.END else Gravity.START
-        if (user) leftMargin = dp(48) else leftMargin = 0
+        leftMargin = if (user) dp(48) else 0
       }
       bubble.background = if (user) GradientDrawable().apply { cornerRadius = dp(18).toFloat(); setColor(Color.BLACK) } else null
       bubble.setPadding(if (user) dp(14) else 0, if (user) dp(10) else 0, if (user) dp(14) else 0, if (user) dp(10) else 0)
