@@ -37,33 +37,45 @@ for any of this. That is what this view does.
           |                                                diffable data source by id)
           v                                              ChatMessageCell: markdown as
  host: chatView driver                                     NSAttributedString, code boxes,
-   messages --planChat--> setMessages(json)   -------->    thinking shimmer, context menu
-                          setMessage(id, json)  ------>  ChatComposer: UITextView (1 to 5
-                          appendToMessage(id, json) -->    lines), attach, mic, send/stop,
-   composerText --------> setComposerText(text) ------>    Liquid Glass or blur
-   isStreaming, placeholder, showsMic,                   pinned to keyboardLayoutGuide
-   showsAttach, notice --> properties  --------------->  latest button, notice line
+   messages --planChat--> setMessages(json)   -------->    thinking shimmer, selectable
+                          setMessage(id, json)  ------>    reply text, action row,
+                          appendToMessage(id, json) -->    attachments
+   composerText --------> setComposerText(text) ------>  ChatComposer: UITextView (1 to 5
+   composerAttachments -> setComposerAttachments(json)     lines), attach menu, chips,
+   isStreaming, placeholder, showsMic,                     mic, send/stop, Liquid Glass
+   showsAttach, notice --> properties  --------------->    or blur, on keyboardLayoutGuide
+                                                         ChatAttachmentPicker, Quick Look,
+                                                           share sheet
+                                                         latest button, notice line
                                                                 |
    .on('send' | 'changeText' | 'micPressed' |                   |
        'attachPressed' | 'stopPressed' |        <---- setOnEvent(listener): one
        'linkPressed' | 'contextAction' |              ChatViewEvent per event
-       'scrolledAway', ...)
+       'scrolledAway' | 'askAbout' |
+       'attachmentsPicked' | 'attachmentRemoved')
 ```
 
 Props of `h.chatView`:
 
 | Prop | What it does |
 |---|---|
-| `messages` | Every message, in order: `{ id, role, status, blocks, note }`. `blocks` are the markdown parser's blocks. `status` is `waiting` (thinking row), `streaming` or `done`. |
+| `messages` | Every message, in order: `{ id, role, status, blocks, note, attachments, feedback }`. `blocks` are the markdown parser's blocks. `status` is `waiting` (thinking row), `streaming` or `done`. `attachments` are `{ id, kind, name, size, uri, width, height }`; `feedback` is `good`, `bad` or left out. |
 | `isStreaming` | Send becomes Stop. |
 | `composerText` | The composer's text. The view sets it only when it differs from what it shows, with the caret at the end. |
+| `composerAttachments` | What waits for Send, shown over the field with remove buttons. JavaScript owns the list, as it owns the text. |
 | `placeholder`, `showsMic`, `showsAttach` | The composer. |
 | `notice` | A short line over the composer: listening, an attached file, why a message was not sent. Empty hides it. |
 
 Events: `send { text }`, `changeText { text }`, `micPressed`,
-`attachPressed`, `stopPressed`, `linkPressed { url }`,
-`contextAction { id, action }` (`copy` or `reply`) and
-`scrolledAway { isAtBottom }`.
+`attachPressed { source }` (`files`), `stopPressed`, `linkPressed { url }`,
+`contextAction { id, action }`, `scrolledAway { isAtBottom }`,
+`askAbout { id, text }`, `attachmentsPicked { attachments }` and
+`attachmentRemoved { id }`.
+
+`contextAction`'s `action` is one of `copy`, `retry`, `good`, `bad`,
+`share` (a reply's action row), `edit` (a user message's menu) or `reply`.
+Copy and Share are done natively before the event; the screen does the
+rest.
 
 ### The wire
 
@@ -84,12 +96,17 @@ the fewest calls:
 - `setMessage(id, message)` for any other change to one message (its status,
   its note, or a first block that changed).
 
+A message's attachments go as `att` and its feedback as `fb`, both left out
+when there are none. A change to either sends the whole message.
+
 `applyOps` in the same file is what the native side does with these calls,
 written in TypeScript. The fake view in the tests uses it, and
 `test/wire.test.ts` checks that replaying the calls of a streamed reply gives
 exactly the last list. `test/sources.test.ts` checks that the Swift and
-Kotlin decoders read every key and block kind, and that both views send
-every event kind.
+Kotlin decoders read every key (attachment keys included) and block kind,
+that both views send every event kind (Android sends no
+`attachmentsPicked`: it has no photo picker of its own), and that the Swift
+scroll math matches `src/scroll.ts`.
 
 ## What is native, per frame
 
@@ -99,8 +116,9 @@ every event kind.
 | The keyboard opening, closing, or dragged down | nothing | `keyboardLayoutGuide` moves the composer; the list's bottom inset and offset change in the same layout pass, inside UIKit's animation |
 | The composer growing to five lines | nothing | the text view's height constraint |
 | The thinking row | nothing | a Core Animation gradient over "Thinking" |
-| A piece of a streamed reply | one message update: `appendToMessage` with the tail | the one cell is configured again (`reconfigureItems`, no animation) and measured |
+| A piece of a streamed reply | one message update: `appendToMessage` with the tail | the one cell is configured again (`reconfigureItems`) and laid out in the same pass, no animation; the reply room shrinks by what it grew |
 | The latest button appearing | nothing (`scrolledAway` is sent once per change) | the view decides from its own offset |
+| Selecting text in a reply | nothing until "Ask Sam about this" | UITextView selection and edit menu |
 
 So the only JavaScript work during streaming is one Message and one draw per
 piece, which the Chat screen does too, and none at all during scrolling or
@@ -117,18 +135,27 @@ What ChatGPT's and Claude's iOS apps do, and how `ChatSurface.swift` does it:
 2. **A sent message goes to the top.** When `setMessages` brings a new user
    message, the view pins it: the list's bottom inset gets extra room, so
    that the message's top can sit at the top of the viewport, and the view
-   scrolls there.
+   scrolls there. The target is the cell's laid-out frame, read after
+   `layoutIfNeeded`, not an estimate. When the animation lands the frame is
+   read again and the offset corrected if a size settled.
 3. **The reply is written into that room.** The room is the viewport less
    everything from the pinned message's top to the end of the content. As
    the reply grows, the content grows by as much as the room shrinks, so the
-   highest offset stays the same and nothing moves.
+   highest offset stays the same and nothing moves. Until someone scrolls,
+   the view holds the pinned message's top at the top of the viewport while
+   the room shows, changing the offset only if the message moved.
 4. **No auto-follow.** Once the reply is longer than the room, it grows
    below the screen. The view never scrolls to follow it.
-5. **The latest button** (a round down arrow over the composer) shows when
-   the end of the content is out of view, and scrolls there when pressed.
+5. **The latest button** (a round down arrow over the composer) measures
+   the distance to the latest content, reply room included: to the highest
+   offset the list allows. While the room shows under a pinned message, the
+   list is at the latest. The button shows past 120 points and hides within
+   40, so it does not flicker, and never shows while the sent message
+   scrolls to the top. Pressing it scrolls to the highest offset.
 6. **A finger is never fought.** The view changes the offset itself only on
-   open, on send, on the latest button, and when the keyboard moves while
-   nobody is touching the list (an interactive dismiss is a touch).
+   open, on send, while holding the pinned message (rule 3), on the latest
+   button, and when the keyboard moves while nobody is touching the list
+   (an interactive dismiss is a touch).
 7. **The keyboard keeps the bottom in view.** If the end of the content was
    in view before the keyboard rose, the view scrolls just enough to keep it
    in view. Room under a pinned message is used up first, so a short answer
@@ -144,9 +171,11 @@ What ChatGPT's and Claude's iOS apps do, and how `ChatSurface.swift` does it:
 | Keyboard | Nitro UI reports the inset each frame; JavaScript pads the screen | `keyboardLayoutGuide`; JavaScript is not told |
 | Following the reply | Nitro UI's anchor keeps the newest message's bottom in view | no following; the sent message goes to the top, with room for the reply |
 | Composer | `h.glass` with a `textInput` and pressables | one native bar; grows to five lines; Liquid Glass on iOS 26, a blur before |
-| Context menu | nitro-system's menu: Select and Reply | UIContextMenuInteraction on the message: Copy and Reply |
+| Message actions | nitro-system's menu: Select and Reply | a row under each finished reply (Copy, Retry, Good, Bad, Share); Copy and Edit on a user message's long press |
+| Selecting text | Select in the menu | reply text is selectable, with "Ask Sam about this" |
+| Attachments | one file, named in the message's text | photos, a camera picture and files, as thumbnails and cards; Quick Look on a tap |
 | Thinking | the shader view, or three dots | a Core Animation shimmer |
-| Shared | the `ChatHistory` query, `SendChat` and `StreamReply` Commands, the fake server, speech (Mic), the document picker (Attach), `OpenLink` | the same |
+| Shared | the `ChatHistory` query, `SendChat` and `StreamReply` Commands, the fake server, speech (Mic), the document picker (Attach, Files), `OpenLink` | the same, plus `RetryChat` |
 
 Both screens read the same server, so a conversation started in one shows in
 the other.
@@ -173,14 +202,50 @@ the other.
   runs in the render server with no code per frame.
 - **Replies are full width with no bubble, user messages are dark bubbles on
   the right,** as in ChatGPT's and Claude's apps.
-- **Links are found by a tap, not by text selection.** Reply text is not
-  selectable, so a long press opens the message's menu instead of selecting
-  words. A tap asks a hand-built TextKit 1 layout manager which character is
-  under the finger and opens its link. Links in a user's own message are not
-  tappable (they show as typed).
 - **A user message is shown as typed,** in one paragraph, not as markdown.
-- **The attached file has no remove button** on this screen; Attach again
-  replaces it. The notice says which file goes with the next message.
+  Links in it are not tappable.
+
+## After the first device test
+
+What the first run on the simulator showed, and what changed:
+
+1. **"The arrow shows up immediately after sending."** The latest button
+   measured against the end of the content, which sits above the reply room
+   once the sent message is at the top. It now measures against the highest
+   offset, room included, with hysteresis (shown past 120 points, hidden
+   within 40), and stays hidden while the send scroll runs. The math is in
+   `src/scroll.ts` (unit tests in `test/scroll.test.ts`) and
+   `ios/ChatScrollMath.swift`; the fake chat view scrolls by the same rules.
+2. **"Some drift in the message."** The send scroll now targets the cell's
+   laid-out frame and checks it again when it lands. A streamed piece is
+   sized in the same pass as its update, without animation, and while the
+   room shows the pinned message is held in place, the offset changed only
+   if it moved. The fake-phone test checks that the room shrinks by exactly
+   what the reply grew and that the sent message never moves on screen.
+3. **"No action rows."** Each finished reply has a row of quiet SF Symbols:
+   Copy, Retry, Good, Bad, Share. Retry runs the last turn again against the
+   fake server (a new `ChatRetry` RPC; only the latest reply can be tried
+   again). Good and Bad are kept per reply in the screen's Model and drawn
+   filled; pressing the chosen one again clears it. User messages get Copy
+   and Edit on a long press of the bubble, not a row: a row under every
+   question would double the clutter, and editing is rarer than copying a
+   reply. Edit puts the text back in the composer, without the attachments.
+4. **"I can't highlight specific text."** Reply text is a selectable
+   UITextView (not editable, no scrolling). Links carry UIKit's `.link` and
+   open through the delegate, so a tap on a link still works. Replies lost
+   their long-press menu, which would have fought the selection; its Copy is
+   in the action row. The edit menu has "Ask Sam about this", which quotes
+   the selection into the composer.
+5. **"Add images or documents."** Attach is a menu: Photo library
+   (PHPickerViewController, up to ten images, no permission prompt), Camera
+   (UIImagePickerController, offered only where there is a camera, so not on
+   the simulator) and Files (nitro-system's document picker, from
+   JavaScript). Picked images are copied to the temporary folder. What waits
+   for Send shows over the field with remove buttons. In the transcript,
+   images are rounded thumbnails and files are cards with an icon, name and
+   size; a tap opens Quick Look. The fake server names the files in its
+   reply. The camera did not reuse nitro-system's Camera: that one needs a
+   live preview view on screen, which a composer does not have.
 
 ## Android
 
@@ -193,9 +258,16 @@ Same API, best effort, not built:
 - The composer follows the keyboard frame by frame through
   `WindowInsetsAnimationCompat`; the list's bottom padding follows.
 - Simpler than iOS: no glass (a light rounded bar), a pulsing "Thinking"
-  rather than a shimmer, text-glyph buttons rather than icons, a PopupMenu
-  for Copy and Reply, and the reply room is measured only while the pinned
-  message and the last message are both laid out.
+  rather than a shimmer, text-glyph buttons rather than icons, text buttons
+  in a reply's action row, a PopupMenu with Copy and Edit on a user
+  message, and the reply room is measured only while the pinned message and
+  the last message are both laid out.
+- Reply text is selectable (`setTextIsSelectable`) with "Ask Sam about
+  this" in the selection menu; links may stop being tappable on some
+  versions once text is selectable.
+- Attach offers Files only. Waiting files are chips (tap to remove);
+  attachments in a message are small image squares and file cards, with no
+  preview yet. The latest button still uses the old rule.
 
 ## What to check on a device
 
@@ -219,19 +291,40 @@ N6. Tap the composer. Does it rise with the keyboard, stuck to it? With the
 N7. Drag the messages down slowly with the keyboard up. Does the keyboard
     follow your finger, the composer on top of it, with no jump in the list?
 N8. Type six lines. Does the composer grow to five and then scroll?
-N9. Long-press a reply. Is there a menu with Copy and Reply? Paste somewhere
-    after Copy. Does Reply put the quoted message in the composer?
+N9. Under a finished reply, is there a row of five quiet icons? Press
+    Copy and paste somewhere. Press Share: does the share sheet open?
+    Long-press your own message: is there a menu with Copy and Edit, and
+    does Edit put the text back in the composer?
 N10. Tap "the guide" at the end of the first scripted answer. Does Safari
      open it?
 N11. The second answer has a code block: is it monospaced, in a grey box
      that scrolls sideways?
 N12. Is the composer Liquid Glass on iOS 26, and a blur on iOS 18?
 N13. Press Mic, speak, press Mic. Do the words appear in the composer, and
-     does the line over it say Listening? Press +, pick a file: does the
-     line name it? Send: does the message end with the attachment line?
+     does the line over it say Listening?
 N14. Rotate, or use a bigger text size: do the cells resize without overlap?
 N15. Compare with Chat: which feels better when sending, streaming,
      scrolling and moving the keyboard? In your own words.
+N16. Send a message. Does the down arrow stay hidden all the way through
+     the scroll to the top and while the answer is written? Scroll up a
+     little (less than a thumb's width): does it stay hidden? Further: does
+     it appear, and does it hide again when you come back near the end?
+N17. While the answer streams under your question, watch the question's
+     top edge. Does it stay exactly still, with no settle or creep, from
+     the moment it lands to the end of the answer?
+N18. Press Good on a reply: does the thumb fill in? Press it again: does it
+     clear? Press Retry on the last reply: does a new answer replace it?
+     Press Retry on an older reply: does the line over the composer say
+     only the latest can be tried again?
+N19. Long-press a word in a reply. Can you drag the handles to pick a
+     phrase? Is "Ask Sam about this" in the menu, and does it quote the
+     phrase into the composer? Do links still open with a tap?
+N20. Press +. Is there Photo library, Camera (greyed out on the
+     simulator) and Files? Pick two photos and a file: do they show over
+     the field with remove buttons? Remove one. Send: do the photos show as
+     rounded thumbnails and the file as a card, and does the answer name
+     them? Tap each: does Quick Look open it? On a phone, take a photo with
+     Camera: is it upright?
 
 ## First compile: what may need fixing
 
@@ -250,5 +343,17 @@ and nitro-ui-glass's view-module patterns (`HybridChatViewSpec`, `view`,
   64 points from the left edge; if a long user message is cut off, the
   label's `preferredMaxLayoutWidth` is the place to look.
 - Objective-C exceptions are guarded: duplicate ids are dropped before a
-  snapshot, `reconfigureItems` only names ids the snapshot has, and item
-  frames are read only after checking the section and item exist.
+  snapshot, `reconfigureItems` only names ids the snapshot has, item
+  frames are read only after checking the section and item exist, the
+  edit menu checks the selected range against the text's length before
+  reading it, and the share sheet gets a popover anchor (iPad raises
+  without one).
+- New this round, never compiled: `ChatAttachments.swift` (PhotosUI,
+  QuickLook, ImageIO), the `UITextView` delegate methods for the edit menu
+  (iOS 16) and links (`primaryActionFor` on iOS 17, the older
+  `shouldInteractWith` on iOS 16, which warns as deprecated), and the
+  cell's new layout: one vertical stack of attachments, bubble, note and
+  action row, aligned right for a user message.
+- Holding the pinned message sets `contentOffset` from inside the list's
+  layout pass. If that loops or stutters on a device, the place to look is
+  `holdPin` in `ChatSurface.swift`.
