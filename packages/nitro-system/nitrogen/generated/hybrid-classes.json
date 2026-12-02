@@ -1,0 +1,65 @@
+{
+  "version": 2,
+  "classes": {
+    "Camera": {
+      "apple": {
+        "implementation": {
+          "className": "HybridCamera"
+        },
+        "language": "swift"
+      }
+    },
+    "CameraView": {
+      "apple": {
+        "implementation": {
+          "className": "HybridCameraView"
+        },
+        "language": "swift"
+      }
+    },
+    "ContextMenu": {
+      "apple": {
+        "implementation": {
+          "className": "HybridContextMenu"
+        },
+        "language": "swift"
+      }
+    },
+    "DocumentPicker": {
+      "android": {
+        "implementation": {
+          "className": "HybridDocumentPicker"
+        },
+        "language": "kotlin"
+      },
+      "apple": {
+        "implementation": {
+          "className": "HybridDocumentPicker"
+        },
+        "language": "swift"
+      }
+    },
+    "SheetPresenter": {
+      "apple": {
+        "implementation": {
+          "className": "HybridSheetPresenter"
+        },
+        "language": "swift"
+      }
+    },
+    "SpeechRecognizer": {
+      "android": {
+        "implementation": {
+          "className": "HybridSpeechRecognizer"
+        },
+        "language": "kotlin"
+      },
+      "apple": {
+        "implementation": {
+          "className": "HybridSpeechRecognizer"
+        },
+        "language": "swift"
+      }
+    }
+  }
+}

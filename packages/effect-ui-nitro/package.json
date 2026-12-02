@@ -30,6 +30,7 @@
     "nitro-core": "1.0.0-alpha.nightly.137.gd4793c40b8b8",
     "nitro-note-index": "workspace:*",
     "nitro-shader-view": "workspace:*",
+    "nitro-system": "workspace:*",
     "nitro-ui-layout": "0.2.0",
     "nitro-ui-renderer": "0.2.0",
     "nitro-ui-runtime": "0.2.0",

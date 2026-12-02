@@ -18,6 +18,7 @@ import * as Look from './look.ts'
 import { NativeList } from './nativeList.ts'
 import { Search } from './search.ts'
 import { Shaders } from './shaders.ts'
+import { System } from './system.ts'
 import { Touch } from './touch.ts'
 import { Tracking } from './tracking.ts'
 import { Typing } from './typing.ts'
@@ -33,6 +34,7 @@ export const screens = [
   { screen: 'Shaders', title: 'Shaders', what: 'A thinking indicator and calm grain, drawn on the GPU.' },
   { screen: 'Breathing', title: 'Breathing', what: 'A shader orb that eases on its own; JavaScript acts once per phase.' },
   { screen: 'Tracking', title: 'Tracking', what: 'Follow the marked dots: JavaScript moves them every frame.' },
+  { screen: 'System', title: 'System', what: 'Sheet, context menu, speech, a document and the camera.' },
 ] as const
 
 const Screen = Schema.Literals(['Menu', ...screens.map(each => each.screen)])
@@ -45,6 +47,8 @@ export const AppMessage = UiSchema.TaggedEnum({
 
 export const AppProps = Schema.Struct({
   glassSupported: Schema.Boolean,
+  /** Whether nitro-system's sheets are in the app (iOS). */
+  hasSheets: Schema.Boolean,
   /** Space at the top for the status bar. The playground does not read the phone's safe area. */
   topInset: Schema.Number,
   /** How this phone draws the `shader` element. */
@@ -103,6 +107,8 @@ export const App = Nitro.component({
           return Breathing(h, { props: { shaderSupport: h.props.shaderSupport } })
         case 'Tracking':
           return Tracking(h, { props: { seed: h.props.seed } })
+        case 'System':
+          return System(h, { props: { hasSheets: h.props.hasSheets } })
       }
     }
     return h.view.layout({ flex: 1, paddingTop: h.props.topInset }).style({ background: Look.PAPER }).children(

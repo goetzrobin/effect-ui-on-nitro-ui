@@ -21,6 +21,9 @@ installFakeLayout()
 const phone = makeFakePhone({ glass: false, queueMicrotask: run => node.queueMicrotask(run) })
 const logged: Array<string> = []
 let registerRoot: ((scene: unknown) => unknown) | undefined
+let controllers = 0
+/** The views of the sheets the app has presented and not dismissed. */
+const sheets = new Set<FakeView>()
 
 /** A class whose `new` hands back `make()`'s object, as a HybridObject constructor hands back a native object. */
 const madeBy = (make: (...args: Array<any>) => object) =>
@@ -70,12 +73,41 @@ const classes: Record<string, unknown> = {
   'renderer.TapGestureRecognizer': madeBy(() => phone.createTap()),
   'renderer.LongPressGestureRecognizer': madeBy(() => phone.createLongPress()),
   'renderer.PanGestureRecognizer': madeBy(() => phone.createPan()),
-  'renderer.ViewController': madeBy(() => ({ view: phone.root, addOnSizeChangedListener: () => ({ remove: () => {} }) })),
+  // The first controller is the window's; later ones are sheets, each with a view of its own.
+  'renderer.ViewController': madeBy(() => ({
+    view: controllers++ === 0 ? phone.root : phone.createView(),
+    addOnSizeChangedListener: () => ({ remove: () => {} }),
+  })),
   'renderer.Window': madeBy(() => ({})),
   'shader.ShaderView': Object.assign(
     madeBy(() => phone.createShaderView()!),
     { isGpu: true },
   ),
+  'system.SheetPresenter': madeBy(() => ({
+    present: (controller: { view: FakeView }) => void sheets.add(controller.view),
+    update: () => {},
+    dismiss: (controller: { view: FakeView }) => void sheets.delete(controller.view),
+  })),
+  'system.ContextMenu': madeBy(() => ({
+    attach: (view: FakeView, actions: Array<any>, onSelect: (id: string) => void) => phone.attachContextMenu(view, actions, onSelect),
+  })),
+  'system.CameraView': madeBy(() => phone.createCameraView()!),
+  'system.Camera': madeBy(() => ({ isAvailable: false, requestPermission: () => Promise.resolve('denied') })),
+  'system.SpeechRecognizer': madeBy(() => ({
+    isAvailable: true,
+    requestPermission: () => Promise.resolve('granted'),
+    start: (_: unknown, onResult: (result: { text: string; isFinal: boolean }) => void) => {
+      node.setTimeout(() => onResult({ text: 'hello', isFinal: false }), 10)
+      node.setTimeout(() => onResult({ text: 'Hello there.', isFinal: true }), 20)
+    },
+    stop: () => {},
+    cancel: () => {},
+  })),
+  'system.DocumentPicker': madeBy(() => ({
+    pick: () => Promise.resolve([{ name: 'Plan.pdf', size: 1536, type: 'application/pdf', uri: 'file:///tmp/Plan.pdf' }]),
+    readBase64: () => Promise.resolve('A'.repeat(2048)),
+    readBytes: () => Promise.resolve(new ArrayBuffer(1536)),
+  })),
   'noteindex.NoteIndex': madeBy(() => ({
     setNotes: () => Promise.resolve(),
     setQuery: () => {},
@@ -133,7 +165,7 @@ try {
   registerRoot?.({})
   await wait(200)
   const screen = () => phone.root.allText()
-  check('the menu is drawn', ['Counter', 'Typing', 'Native list', 'Touch', 'Frame budget', 'Search', 'Glass', 'Shaders', 'Breathing', 'Tracking'].every(title => screen().includes(title)))
+  check('the menu is drawn', ['Counter', 'Typing', 'Native list', 'Touch', 'Frame budget', 'Search', 'Glass', 'Shaders', 'Breathing', 'Tracking', 'System'].every(title => screen().includes(title)))
   await press('Counter')
   check('Counter opens', screen().includes('0') && screen().includes('Plus'))
   await press('Plus')
@@ -184,6 +216,25 @@ try {
   const before = dot === undefined ? undefined : { ...dot.translation }
   await wait(300)
   check('a dot moves', before !== undefined && (dot!.translation.x !== before.x || dot!.translation.y !== before.y))
+  await press('Back')
+  await press('System')
+  check('system opens', screen().includes('Closed. Opened 0 times. Added 0.'))
+  await press('Open sheet')
+  const [sheet] = [...sheets]
+  check('system, the sheet is presented with its subtree in it', sheet !== undefined && sheet.allText().includes('Added 0.'))
+  const card = phone.views.find(view => view.menu !== undefined && hasRoot(view))
+  card?.menu?.onSelect('delete')
+  await wait(50)
+  check('system, the context menu pick comes back', screen().includes('Picked Delete.'))
+  await press('Listen')
+  check('system, speech fills the transcript', await waitFor(() => screen().includes('Hello there.')))
+  await press('Pick a file')
+  check('system, the picked file shows', await waitFor(() => screen().includes('Plan.pdf, 1.5 KB, application/pdf.')))
+  await press('Read it')
+  check('system, it reads as base64', await waitFor(() => screen().includes('Plan.pdf, 1.5 KB, read as 2048 base64 characters.')))
+  check('system, no camera is said', screen().includes('No camera here. The simulator has none.'))
+  await press('Back')
+  check('system, leaving dismisses the sheet', sheets.size === 0)
   const errors = logged.filter(line => line.startsWith('error') || line.startsWith('warn'))
   check(`no errors or warnings logged${errors.length > 0 ? `: ${errors.join(' | ')}` : ''}`, errors.length === 0)
 } catch (error) {

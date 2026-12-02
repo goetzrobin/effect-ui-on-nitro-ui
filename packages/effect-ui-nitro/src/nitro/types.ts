@@ -240,6 +240,47 @@ export interface NShaderView extends NView {
  * - `none`: the app has no `nitro-shader-view`; the host stands in a plain view it animates with `View.animate`.
  */
 export type ShaderSupport = 'gpu' | 'plain' | 'none'
+/**
+ * A sheet: a Nitro UI ViewController whose view the host draws into, shown
+ * with `nitro-system`'s SheetPresenter. See `natives.ts`.
+ */
+export interface NSheetDetent {
+  readonly kind: 'medium' | 'large' | 'height'
+  readonly height?: number
+}
+
+export interface NSheetOptions {
+  readonly detents: Array<NSheetDetent>
+  readonly initialDetentIndex?: number
+  readonly grabberVisible: boolean
+  readonly cornerRadius?: number
+  readonly dismissible: boolean
+}
+
+export interface NSheet {
+  /** The sheet's own root view. It is never a child of another view. */
+  readonly view: NContainerView
+  /** `onDismiss` runs only when the person swipes the sheet away. */
+  present(options: NSheetOptions, onDismiss: () => void): void
+  update(options: NSheetOptions): void
+  dismiss(animated: boolean): void
+  addOnSizeChangedListener(listener: () => void): ListenerSubscription
+}
+
+/** One action in a context menu. From `nitro-system`'s `ContextMenuAction`. */
+export interface NContextMenuAction {
+  readonly id: string
+  readonly title: string
+  readonly systemImage?: string
+  readonly destructive: boolean
+}
+
+/** A camera preview from `nitro-system` (AVCaptureVideoPreviewLayer). */
+export interface NCameraView extends NView {
+  position: 'front' | 'back'
+  readonly isAvailable: boolean
+  takePhoto(): Promise<{ readonly uri: string; readonly width: number; readonly height: number }>
+}
 
 /** The layout engine Nitro UI installs as the global `nitroLayout`. */
 export type LayoutAPI = typeof globalThis.nitroLayout
@@ -262,6 +303,19 @@ export interface Natives {
   /** Undefined when `nitro-shader-view` is not in the app. */
   createShaderView(): NShaderView | undefined
   readonly shaderSupport: ShaderSupport
+  /** Undefined when `nitro-system` is not in the app. */
+  createSheet(): NSheet | undefined
+  /**
+   * Puts a context menu on a view (a long press shows it). Undefined when
+   * `nitro-system` is not in the app; then the view has no menu.
+   */
+  attachContextMenu(
+    view: NView,
+    actions: Array<NContextMenuAction>,
+    onSelect: (id: string) => void,
+  ): ListenerSubscription | undefined
+  /** Undefined when `nitro-system` is not in the app. */
+  createCameraView(): NCameraView | undefined
   createTap(): NTapGestureRecognizer
   createLongPress(): NLongPressGestureRecognizer
   createPan(): NPanGestureRecognizer

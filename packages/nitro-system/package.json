@@ -1,0 +1,47 @@
+{
+  "name": "nitro-system",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Native system UI for Nitro UI apps: sheets, context menus, speech to text, document picking and the camera, with Effect services on top.",
+  "module": "src/index.ts",
+  "types": "src/index.ts",
+  "imports": {
+    "#nitro/*": "./nitrogen/generated/shared/javascript/*.cjs"
+  },
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "default": "./src/index.ts"
+    },
+    "./types": "./src/types.ts",
+    "./testing": "./src/testing/index.ts",
+    "./effect": "./src/effect/index.ts",
+    "./effect/live": "./src/effect/live.ts",
+    "./package.json": "./package.json"
+  },
+  "scripts": {
+    "specs": "nitrogen",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "nitro-core": "1.0.0-alpha.nightly.137.gd4793c40b8b8",
+    "nitro-ui-renderer": "0.2.0"
+  },
+  "peerDependencies": {
+    "effect": "^4.1.6"
+  },
+  "peerDependenciesMeta": {
+    "effect": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.7",
+    "effect": "4.1.6",
+    "nitrogen": "1.0.0-alpha.nightly.137.gd4793c40b8b8",
+    "typescript": "~6.0.3",
+    "vitest": "^5.1.0"
+  }
+}

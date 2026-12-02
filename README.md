@@ -50,7 +50,7 @@ of running on the main thread.
 ## The layers
 
 ```
-app/                        the playground app: ten screens written in Effect UI
+app/                        the playground app: eleven screens written in Effect UI
   │
 packages/effect-ui-nitro    the host: Effect UI's calls turned into UIKit calls
   ├── NitroHost.ts            create, insert, remove, set props, touch, layout
@@ -63,6 +63,7 @@ UIKit                       the views on screen
 
 packages/nitro-note-index   a native module: search in Swift (or Kotlin), off the main thread
 packages/nitro-shader-view  a native view: built-in shaders drawn on the GPU every frame
+packages/nitro-system       a native module: sheets, context menus, speech, documents, camera
 ```
 
 Nitro UI was built for React, so its own host is React's reconciler. We
@@ -311,7 +312,7 @@ it is, still has to be measured on a Mac. See
 
 ## Try it
 
-### The ten screens
+### The eleven screens
 
 The menu lists them. Back, top left, returns to the menu.
 
@@ -327,6 +328,7 @@ The menu lists them. Back, top left, returns to the menu.
 | Shaders | Watch the thinking bar and the grain. Faint and Strong change one uniform. |
 | Breathing | Pick a pattern and press Start. The orb eases on the GPU; JavaScript acts once per phase. |
 | Tracking | Follow the flashing dots for 8 seconds, then tap them. Watch the dropped frames. |
+| System | Open the sheet and drag it between heights; long-press the card; Listen and speak; pick a file and read it; allow the camera and take a photo (a phone only). |
 
 The exact text each screen shows is in
 [docs/HOW_IT_WORKS.md](docs/HOW_IT_WORKS.md#what-each-screen-should-show).
@@ -344,8 +346,11 @@ bun run native    # once: makes ios/ and android/ from Nitro UI's templates
 ```
 
 `bun run native` ends with `Prepared EuiNitro: resolved framework sources
-and 3 app modules.` The three modules are the note index, Liquid Glass and
-the shader view.
+and 4 app modules.` The four modules are the note index, Liquid Glass,
+the shader view and nitro-system.
+`bun run native` also adds the microphone, speech, camera and photo
+privacy strings to `ios/NitroUI/Info.plist`; see
+[docs/SYSTEM.md](docs/SYSTEM.md#permissions).
 
 #### Simulator
 
@@ -416,8 +421,8 @@ bun run static-split   # shows which modules a Release build compiles to native 
 ```
 
 `smoke` opens the menu, presses through Counter, the native list, Frame
-budget, Search, Shaders, Breathing and Tracking, and checks that nothing
-logs an error. It checks the
+budget, Search, Shaders, Breathing, Tracking and System, and checks that
+nothing logs an error. It checks the
 wiring, not UIKit or timing.
 
 ### Patches
@@ -438,7 +443,10 @@ Tested on the fake phone (Node) and on the iOS simulator. Not yet run on a
 phone. Android was not built. The shader view's Swift, Metal, Kotlin and
 AGSL have not been compiled yet, and the Shaders, Breathing and Tracking
 screens have only run on the fake phone. The Static Hermes switch has only been
-checked on Linux: the split and the C output, not a device.
+checked on Linux: the split and the C output, not a device. nitro-system
+(the System screen) is tested on the fake phone and in the smoke run only:
+none of its Swift or Kotlin has been compiled. See
+[docs/SYSTEM.md](docs/SYSTEM.md#not-verified).
 
 ### License
 

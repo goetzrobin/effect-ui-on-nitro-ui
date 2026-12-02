@@ -1,7 +1,7 @@
 /**
  * The Nitro UI element vocabulary for Effect UI: `h.view`, `h.text`,
- * `h.pressable`, `h.scrollView`, `h.textInput`, `h.list`, `h.glass` and
- * `h.shader`.
+ * `h.pressable`, `h.scrollView`, `h.textInput`, `h.list`, `h.glass`,
+ * `h.shader`, `h.sheet` and `h.camera`; `.contextMenu(...)` on any of them.
  *
  *   const Counter = Nitro.component({ name: 'Counter', model, message }).make({
  *     init: () => ({ count: 0 }),
@@ -156,6 +156,37 @@ export interface ListProps extends ViewProps {
   readonly rows?: Rows | undefined
 }
 
+/** A height a sheet can rest at: UIKit's `medium` or `large`, or a number of points. */
+export type SheetDetent = 'medium' | 'large' | number
+
+export interface SheetProps extends ViewProps {
+  /** Lowest first. Default: `['large']`. */
+  readonly detents?: ReadonlyArray<SheetDetent> | undefined
+  /** The index in `detents` it opens at. Default 0, the lowest. */
+  readonly initialDetent?: number | undefined
+  /** Show the grabber at the top. Default true. */
+  readonly grabber?: boolean | undefined
+  readonly cornerRadius?: number | undefined
+  /** Whether a swipe down may close it. Default true. */
+  readonly dismissible?: boolean | undefined
+}
+
+export interface CameraProps extends ViewProps {
+  /** Default `back`. */
+  readonly cameraPosition?: 'front' | 'back' | undefined
+}
+
+/** One row in a context menu. */
+export interface ContextAction {
+  /** Comes back in the `contextAction` event. */
+  readonly id: string
+  readonly title: string
+  /** An SF Symbols name, such as `trash`. */
+  readonly systemImage?: string | undefined
+  /** Drawn in red. */
+  readonly destructive?: boolean | undefined
+}
+
 /** What each tag's `.style(...)` and `.set(...)` take. */
 export interface TagOptions {
   readonly view: { readonly style: Look; readonly props: ViewProps }
@@ -166,6 +197,8 @@ export interface TagOptions {
   readonly text: { readonly style: TextLook; readonly props: TextProps }
   readonly textInput: { readonly style: Look; readonly props: TextInputProps }
   readonly list: { readonly style: Look; readonly props: ListProps }
+  readonly sheet: { readonly style: Look; readonly props: SheetProps }
+  readonly camera: { readonly style: Look; readonly props: CameraProps }
 }
 
 // EVENTS
@@ -213,6 +246,17 @@ export interface Events {
   readonly pan: PanPayload
   /** A finger let go of a view with `.drag(...)`. */
   readonly dragEnd: DragEndPayload
+  /** The person picked an action from the view's `.contextMenu(...)`. */
+  readonly contextAction: ContextActionPayload
+}
+
+export interface ContextActionPayload {
+  readonly id: string
+}
+
+export interface SheetEvents extends Events {
+  /** The person swiped the sheet away. Not sent when the view takes the sheet out. */
+  readonly dismiss: {}
 }
 
 export interface TextInputEvents {
@@ -224,7 +268,13 @@ export interface ListEvents {
   readonly rowEvent: unknown
 }
 
-export type EventsOf<K extends string> = K extends 'textInput' ? TextInputEvents : K extends 'list' ? ListEvents : Events
+export type EventsOf<K extends string> = K extends 'textInput'
+  ? TextInputEvents
+  : K extends 'list'
+    ? ListEvents
+    : K extends 'sheet'
+      ? SheetEvents
+      : Events
 
 // THE HOST SERVICE
 
@@ -266,6 +316,7 @@ declare module '@effect/ui/Command' {
 export const PRESSED_STYLE = 'pressedStyle'
 export const LAYOUT = 'layout'
 export const DRAG = 'drag'
+export const CONTEXT_MENU = 'contextMenu'
 
 type AnyOptions = { readonly style: object; readonly props: object }
 
@@ -316,6 +367,14 @@ export class VoidElement<
   /** Native props. `undefined` takes one away. */
   set(props: O['props']): this {
     return mergeProps(this, props as Readonly<Record<string, unknown>>)
+  }
+
+  /**
+   * A context menu: a long press shows these actions, and picking one sends
+   * the `contextAction` event with its id. An empty list takes the menu off.
+   */
+  contextMenu(actions: ReadonlyArray<ContextAction>): this {
+    return this.prop(CONTEXT_MENU, actions.length === 0 ? undefined : actions)
   }
 
   /** A name tests can find the view by. */
@@ -405,9 +464,9 @@ export class TextElement<
 
 // THE VOCABULARY
 
-export const layoutTags = ['view', 'pressable', 'scrollView', 'glass', 'shader'] as const
+export const layoutTags = ['view', 'pressable', 'scrollView', 'glass', 'shader', 'sheet'] as const
 export const textParents = ['text'] as const
-export const voidTags = ['textInput', 'list'] as const
+export const voidTags = ['textInput', 'list', 'camera'] as const
 
 export type LayoutTag = (typeof layoutTags)[number]
 export type TextParentTag = (typeof textParents)[number]

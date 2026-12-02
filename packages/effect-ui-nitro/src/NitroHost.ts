@@ -49,11 +49,15 @@ import { plainShader, realShader, SHADER_KEYS, type ShaderDriver } from './inter
 import * as Nitro from './Nitro.ts'
 import {
   GestureState,
+  type NCameraView,
+  type NContextMenuAction,
   type NGlassView,
   type NLabel,
   type NListView,
   type NLongPressGestureRecognizer,
   type NPanGestureRecognizer,
+  type NSheet,
+  type NSheetOptions,
   type NTapGestureRecognizer,
   type NTextInput,
   type NView,
@@ -158,6 +162,12 @@ export const makeHost = (natives: Natives, rootView: NView): NitroHostHandle => 
   const lists = new Map<NitroNode, ListController>()
   const listsToFlush = new Set<ListController>()
   const shaders = new Map<NitroNode, ShaderDriver>()
+  /** Sheets to present, or to send new options to, at commit. */
+  const sheetsToSync = new Set<NitroNode>()
+  /** Sheets whose subtree changed: each is laid out on its own, at the sheet's size. */
+  const sheetsToLayout = new Set<NitroNode>()
+  /** Views whose context menu may have changed. */
+  const menus = new Set<NitroNode>()
   let mainNeedsLayout = false
   let layoutQueued = false
   let context: Context.Context<never> = Context.empty() as Context.Context<never>
@@ -165,7 +175,14 @@ export const makeHost = (natives: Natives, rootView: NView): NitroHostHandle => 
   /** Notes that the tree a node is in must be laid out again at commit. */
   const touch = (node: NitroNode): void => {
     let top = node
-    while (top.parent !== undefined) top = top.parent
+    while (top.parent !== undefined) {
+      // A sheet's subtree is its own layout tree.
+      if (top.sheet !== undefined) {
+        sheetsToLayout.add(top)
+        return
+      }
+      top = top.parent
+    }
     if (top === root) mainNeedsLayout = true
     else if (top.kind === 'cell') cellsToLayout.add(top)
   }
@@ -189,7 +206,8 @@ export const makeHost = (natives: Natives, rootView: NView): NitroHostHandle => 
 
   /** Puts a node's view where its place in the host tree says, or nowhere. */
   const attachNative = (node: NitroNode): void => {
-    if (node.view === undefined) return
+    // A sheet's view is the root of the presented controller: never a child of another view.
+    if (node.view === undefined || node.sheet !== undefined) return
     detachNative(node)
     const parent = node.parent
     const parentView = hostViewOf(parent)
@@ -231,6 +249,16 @@ export const makeHost = (natives: Natives, rootView: NView): NitroHostHandle => 
     stats.released++
     for (const subscription of node.subscriptions) subscription.remove()
     node.subscriptions = []
+    node.menu?.remove()
+    node.menu = undefined
+    node.menuActions = undefined
+    if (node.sheet !== undefined) {
+      sheetsToSync.delete(node)
+      sheetsToLayout.delete(node)
+      if (node.isSheetOpen) node.sheet.dismiss(true)
+      node.isSheetOpen = false
+      node.sheetOptions = undefined
+    }
     if (node.gestures.size > 0) {
       node.view?.setGestureRecognizers(undefined)
       for (const recognizer of node.gestures.values()) recognizer.dispose()
@@ -251,12 +279,85 @@ export const makeHost = (natives: Natives, rootView: NView): NitroHostHandle => 
     node.released = false
     if (node.tag === 'textInput') listenToTextInput(node, node.view as NTextInput)
     if (Object.keys(node.handlers).length > 0 || node.props[Nitro.DRAG] !== undefined) gestures.add(node)
+    if (node.props[Nitro.CONTEXT_MENU] !== undefined) menus.add(node)
+    if (node.sheet !== undefined) {
+      listenToSheet(node, node.sheet)
+      sheetsToSync.add(node)
+    }
     if (node.tag === 'list') {
       const list = makeListController(node, node.view as NListView, listHooks)
       lists.set(node, list)
       list.setRows(node.props['rows'] as Nitro.Rows | undefined)
       listsToFlush.add(list)
     }
+  }
+
+  // SHEETS
+
+  const listenToSheet = (node: NitroNode, sheet: NSheet): void => {
+    // The person drags the sheet to another height: lay its subtree out again.
+    node.subscriptions.push(sheet.addOnSizeChangedListener(() => layoutSheet(node)))
+  }
+
+  const sheetOptionsOf = (props: Bag): NSheetOptions => {
+    const detents = (props['detents'] as ReadonlyArray<Nitro.SheetDetent> | undefined) ?? ['large']
+    const initial = props['initialDetent'] as number | undefined
+    const corner = props['cornerRadius'] as number | undefined
+    return {
+      detents: detents.map(detent =>
+        detent === 'medium' || detent === 'large' ? { kind: detent } : { kind: 'height', height: detent },
+      ),
+      ...(initial === undefined ? {} : { initialDetentIndex: initial }),
+      grabberVisible: (props['grabber'] as boolean | undefined) ?? true,
+      ...(corner === undefined ? {} : { cornerRadius: corner }),
+      dismissible: (props['dismissible'] as boolean | undefined) ?? true,
+    }
+  }
+
+  /** Opens a sheet that is in the tree, or sends an open one its new options. */
+  const syncSheet = (node: NitroNode): void => {
+    const sheet = node.sheet
+    if (sheet === undefined || node.released || node.parent === undefined) return
+    const options = sheetOptionsOf(node.props)
+    const key = JSON.stringify(options)
+    if (node.isSheetOpen) {
+      if (key !== node.sheetOptions) sheet.update(options)
+      node.sheetOptions = key
+      return
+    }
+    node.isSheetOpen = true
+    node.sheetOptions = key
+    sheet.present(options, () => {
+      // The person closed it. The Model hears of it; the host must not close it again.
+      node.isSheetOpen = false
+      fire(node, 'dismiss', {})
+    })
+    sheetsToLayout.add(node)
+  }
+
+  // CONTEXT MENUS
+
+  const toMenuAction = (action: Nitro.ContextAction): NContextMenuAction => ({
+    id: action.id,
+    title: action.title,
+    ...(action.systemImage === undefined ? {} : { systemImage: action.systemImage }),
+    destructive: action.destructive ?? false,
+  })
+
+  /** Puts the view's menu on it, takes it off, or leaves it when the actions are the same. */
+  const reconcileMenu = (node: NitroNode): void => {
+    const view = node.view
+    if (view === undefined || node.released) return
+    const actions = (node.props[Nitro.CONTEXT_MENU] as ReadonlyArray<Nitro.ContextAction> | undefined)?.map(toMenuAction)
+    const key = actions === undefined ? undefined : JSON.stringify(actions)
+    if (key === node.menuActions) return
+    node.menu?.remove()
+    node.menu = undefined
+    node.menuActions = key
+    if (actions === undefined) return
+    node.menu = natives.attachContextMenu(view, actions, id => {
+      fire(node, 'contextAction', { id })
+    })
   }
 
   // GESTURES
@@ -460,6 +561,21 @@ export const makeHost = (natives: Natives, rootView: NView): NitroHostHandle => 
       case Nitro.DRAG:
         gestures.add(node)
         return
+      case Nitro.CONTEXT_MENU:
+        menus.add(node)
+        return
+      case 'detents':
+      case 'initialDetent':
+      case 'grabber':
+      case 'cornerRadius':
+      case 'dismissible':
+        if (node.sheet !== undefined) sheetsToSync.add(node)
+        return
+      case 'cameraPosition':
+        if (node.tag === 'camera' && 'takePhoto' in view) {
+          ;(view as NCameraView).position = (value as 'front' | 'back' | undefined) ?? 'back'
+        }
+        return
       case 'contentLayout':
         if (node.content !== undefined) {
           applyLayoutProps(node.content, value as LayoutStyleProps, previous as LayoutStyleProps | undefined)
@@ -512,7 +628,10 @@ export const makeHost = (natives: Natives, rootView: NView): NitroHostHandle => 
 
   // CREATE
 
-  const createView = (tag: string, props: Readonly<Bag>): { view: NView; content?: NView; shader?: ShaderDriver } => {
+  const createView = (
+    tag: string,
+    props: Readonly<Bag>,
+  ): { view: NView; content?: NView; shader?: ShaderDriver; sheet?: NSheet } => {
     switch (tag) {
       case 'view':
       case 'pressable':
@@ -538,8 +657,18 @@ export const makeHost = (natives: Natives, rootView: NView): NitroHostHandle => 
         const plain = natives.createView()
         return { view: plain, shader: plainShader(plain, natives) }
       }
+      case 'sheet': {
+        const sheet = natives.createSheet()
+        if (sheet === undefined) throw new Error('h.sheet needs nitro-system in the app (iOS only for now).')
+        return { view: sheet.view, sheet }
+      }
+      case 'camera':
+        // Without nitro-system, a plain view stands in, as glass does.
+        return { view: natives.createCameraView() ?? natives.createView() }
       default:
-        throw new Error(`effect-ui-nitro has no <${tag}>. It draws ${Nitro.layoutTags.join(', ')}, text, textInput and list.`)
+        throw new Error(
+          `effect-ui-nitro has no <${tag}>. It draws ${Nitro.layoutTags.join(', ')}, text, ${Nitro.voidTags.join(', ')}.`,
+        )
     }
   }
 
@@ -578,6 +707,16 @@ export const makeHost = (natives: Natives, rootView: NView): NitroHostHandle => 
     stats.layouts++
   }
 
+  /** A sheet's subtree, at the size of the sheet's view. */
+  const layoutSheet = (sheet: NitroNode): void => {
+    if (sheet.view === undefined || !sheet.isSheetOpen) return
+    const node = getViewLayoutNode(sheet.view)
+    const { width, height } = sheet.view.getFrame()
+    layout.NLSolve(node, width, height)
+    layout.NLApplyLayout(node)
+    stats.layouts++
+  }
+
   const requestLayout = (): void => {
     if (layoutQueued) return
     layoutQueued = true
@@ -594,9 +733,14 @@ export const makeHost = (natives: Natives, rootView: NView): NitroHostHandle => 
     runsMounts: true,
 
     createElement(tag, props) {
-      const { view, content, shader } = createView(tag, props)
+      const { view, content, shader, sheet } = createView(tag, props)
       const node = new NitroNode('element', tag, view, content)
       if (shader !== undefined) shaders.set(node, shader)
+      if (sheet !== undefined) {
+        node.sheet = sheet
+        listenToSheet(node, sheet)
+        sheetsToSync.add(node)
+      }
       stats.created++
       const defaults = DEFAULT_LAYOUT[tag]
       if (defaults !== undefined) {
@@ -658,6 +802,7 @@ export const makeHost = (natives: Natives, rootView: NView): NitroHostHandle => 
       const label = labelOf(parent)
       if (label !== undefined) labels.add(label)
       if (node.view !== undefined) attachNative(node)
+      if (node.sheet !== undefined) sheetsToSync.add(node)
       if (node.kind === 'element' && node.tag === 'text' && label === undefined) labels.add(node)
       touch(node)
     },
@@ -698,6 +843,8 @@ export const makeHost = (natives: Natives, rootView: NView): NitroHostHandle => 
       removed.clear()
       for (const node of gestures) reconcileGestures(node)
       gestures.clear()
+      for (const node of menus) reconcileMenu(node)
+      menus.clear()
       for (const label of labels) {
         if (label.view === undefined) continue
         const text = textContent(label)
@@ -710,6 +857,10 @@ export const makeHost = (natives: Natives, rootView: NView): NitroHostHandle => 
       for (const node of changed) node.view?.afterUpdate()
       changed.clear()
       if (mainNeedsLayout) performLayout()
+      for (const sheet of sheetsToSync) syncSheet(sheet)
+      sheetsToSync.clear()
+      for (const sheet of sheetsToLayout) layoutSheet(sheet)
+      sheetsToLayout.clear()
       for (const cell of cellsToLayout) layoutCell(cell)
       cellsToLayout.clear()
       for (const list of listsToFlush) list.flush()

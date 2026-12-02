@@ -18,6 +18,7 @@ is no second JavaScript thread and no bridge. A call such as
 | Layout (`nitroLayout`) | C, main thread, called from the host once per draw |
 | Gesture recognisers, list scrolling, cell reuse | UIKit, main thread |
 | Note search (`nitro-note-index`) | Swift, background thread; results come back on the main thread |
+| Sheets, menus, speech, files, camera (`nitro-system`) | UIKit and AVFoundation on the main thread; speech, file reads and photos finish on background threads and call back on the main thread |
 
 So any JavaScript that runs long blocks touches, scrolling and drawing. A
 frame is 16.7 ms at 60 Hz and 8.3 ms at 120 Hz.
@@ -136,7 +137,7 @@ Swift one does not.
 
 ## What each screen should show
 
-The menu lists ten screens. Back, top left, returns to it.
+The menu lists eleven screens. Back, top left, returns to it.
 
 - **Counter.** A large number and Minus, Reset and Plus. Each press changes
   the number at once.
@@ -210,6 +211,25 @@ The menu lists ten screens. Back, top left, returns to it.
   button switches between regular and clear glass.
 - **Shaders**, **Breathing** and **Tracking**: see
   [SHADERS_AND_GAMES.md](SHADERS_AND_GAMES.md#what-each-screen-should-show).
+- **System.** One row each, with its result as a line of text. Details in
+  [SYSTEM.md](SYSTEM.md).
+  - Sheet: Open sheet shows a sheet with a grabber, 260 points tall; drag
+    it to half and full height. Add one counts in the sheet and in the row
+    behind it. Close, or a swipe down, closes it, and the row reads
+    `Closed with its button.` or `Swiped away.`, then `Opened N times.
+    Added N.`
+  - Context menu: long-press the card for Copy, Share and a red Delete.
+    The row reads `Picked Delete.`
+  - Speech to text: Listen asks for the microphone, then the words appear
+    as you speak; Stop ends it and the final text stays. A refusal reads
+    `The microphone is denied.`
+  - Document: Pick a file opens the system picker (PDF, image, text). The
+    row reads `Plan.pdf, 1.5 KB, application/pdf.`; Read it adds how many
+    base64 characters the file is.
+  - Camera: a live preview, Allow camera, then Take photo shows the
+    photo's file name and size, such as `3024 by 4032.` The button beside it flips between
+    Back and Front. On the simulator the box and the row both say there is
+    no camera.
 
 ## Tests
 
@@ -223,9 +243,10 @@ bun run test        # every package, from the repository root
 bun run typecheck
 ```
 
-86 tests in `packages/effect-ui-nitro`: the host's operations, components on the fake phone, the list,
-FrameBudget, the shader element, the tracking game's rules, and every
-playground screen (Search runs on the note index's fake). The tests were written before the code, or checked by putting a
+TESTCOUNT tests in `packages/effect-ui-nitro`: the host's operations, components on the fake phone, the list,
+FrameBudget, the shader element, the tracking game's rules, sheets,
+context menus and the camera view, and every playground screen (Search
+runs on the note index's fake, System on nitro-system's fakes). The tests were written before the code, or checked by putting a
 defect in the code on purpose and watching them go red.
 
 In the app, `bun run bundle` builds the iOS bundle on Linux and

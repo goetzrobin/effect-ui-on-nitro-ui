@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "postinstall": "nitro-ui prepare",
-    "native": "bun scripts/init-native.ts && nitro-ui prepare",
+    "native": "bun scripts/init-native.ts && bun scripts/usage-strings.ts && nitro-ui prepare",
     "start": "nitro-ui start",
     "ios": "nitro-ui ios",
     "android": "nitro-ui android",
@@ -19,6 +19,7 @@
     "nitro-core": "1.0.0-alpha.nightly.137.gd4793c40b8b8",
     "nitro-note-index": "workspace:*",
     "nitro-shader-view": "workspace:*",
+    "nitro-system": "workspace:*",
     "nitro-ui-cli": "0.2.0",
     "nitro-ui-core": "0.2.0",
     "nitro-ui-glass": "0.2.0",

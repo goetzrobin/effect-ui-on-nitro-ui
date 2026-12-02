@@ -13,6 +13,7 @@
         "nitro-core": "1.0.0-alpha.nightly.137.gd4793c40b8b8",
         "nitro-note-index": "workspace:*",
         "nitro-shader-view": "workspace:*",
+        "nitro-system": "workspace:*",
         "nitro-ui-cli": "0.2.0",
         "nitro-ui-core": "0.2.0",
         "nitro-ui-glass": "0.2.0",
@@ -38,6 +39,7 @@
         "nitro-core": "1.0.0-alpha.nightly.137.gd4793c40b8b8",
         "nitro-note-index": "workspace:*",
         "nitro-shader-view": "workspace:*",
+        "nitro-system": "workspace:*",
         "nitro-ui-layout": "0.2.0",
         "nitro-ui-renderer": "0.2.0",
         "nitro-ui-runtime": "0.2.0",
@@ -84,6 +86,27 @@
         "typescript": "~6.0.3",
         "vitest": "^5.1.0",
       },
+    },
+    "packages/nitro-system": {
+      "name": "nitro-system",
+      "version": "0.0.0",
+      "dependencies": {
+        "nitro-core": "1.0.0-alpha.nightly.137.gd4793c40b8b8",
+        "nitro-ui-renderer": "0.2.0",
+      },
+      "devDependencies": {
+        "@types/node": "^22.20.7",
+        "effect": "4.1.6",
+        "nitrogen": "1.0.0-alpha.nightly.137.gd4793c40b8b8",
+        "typescript": "~6.0.3",
+        "vitest": "^5.1.0",
+      },
+      "peerDependencies": {
+        "effect": "^4.1.6",
+      },
+      "optionalPeers": [
+        "effect",
+      ],
     },
   },
   "patchedDependencies": {
@@ -351,6 +374,8 @@
     "nitro-note-index": ["nitro-note-index@workspace:packages/nitro-note-index"],
 
     "nitro-shader-view": ["nitro-shader-view@workspace:packages/nitro-shader-view"],
+
+    "nitro-system": ["nitro-system@workspace:packages/nitro-system"],
 
     "nitro-ui-bundler": ["nitro-ui-bundler@0.2.0", "", { "dependencies": { "@vitejs/plugin-react": "6.3.0", "launch-editor": "^2.14.1", "nitro-hermes": "0.2.0", "nitro-networking": "0.2.0", "nitro-ui-core": "0.2.0", "nitro-ui-dev": "0.2.0", "nitro-ui-renderer": "0.2.0", "nitro-ui-runtime": "0.2.0", "oxc-transform-react": "0.156.0", "oxc-walker": "^1.1.1", "react-refresh": "^0.19.0", "rolldown": "1.3.4", "shiki": "^4.4.3", "vite": "8.4.0" } }, "sha512-ePHx9QQam7WefpJF8H6F2KlT1jWfWStwSJMAoyeWjXtoZ/VWV8A7/NfMxUZyBa9brYUhVNPi1LgPuQ3Vo1Ux/A=="],
 

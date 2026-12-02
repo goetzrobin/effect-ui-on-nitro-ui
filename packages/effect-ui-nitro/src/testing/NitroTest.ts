@@ -13,7 +13,7 @@ import type * as Scope from 'effect/Scope'
 import type * as Nitro from '../Nitro.ts'
 import { type NitroHostHandle, mountEffect } from '../NitroHost.ts'
 import type { Point } from '../nitro/types.ts'
-import { type FakePhone, type FakePhoneOptions, type FakeView, makeFakePhone } from './FakeNitro.ts'
+import { type FakePhone, type FakePhoneOptions, type FakeSheet, type FakeView, makeFakePhone } from './FakeNitro.ts'
 
 export interface Mounted<Model, Msg> {
   readonly phone: FakePhone
@@ -30,6 +30,12 @@ export interface Mounted<Model, Msg> {
   readonly press: (id: string) => Effect.Effect<void>
   readonly type: (id: string, text: string) => Effect.Effect<void>
   readonly pan: (id: string, phase: 'began' | 'changed' | 'ended', at: Point, speed?: Point) => Effect.Effect<void>
+  /** The person picks `action` from the context menu of the view with this testID. */
+  readonly chooseContextAction: (id: string, action: string) => Effect.Effect<void>
+  /** The phone's sheet behind the `sheet` element with this testID. Throws if there is none. */
+  readonly sheet: (id: string) => FakeSheet
+  /** The person swipes the sheet with this testID away. */
+  readonly swipeSheetDown: (id: string) => Effect.Effect<void>
   /** One frame on the fake clock, then a settle. */
   readonly frame: (ms?: number) => Effect.Effect<number>
 }
@@ -62,6 +68,12 @@ export const mount = <Name extends string, Props, Model, Msg, Events, R>(
       if (node?.view === undefined) throw new Error(`No view with testID ${id}`)
       return node.view as FakeView
     }
+    const sheetOf = (id: string): FakeSheet => {
+      const target = view(id)
+      const found = phone.sheets.find(each => each.view === target)
+      if (found === undefined) throw new Error(`${id} is not a sheet`)
+      return found
+    }
     const act = <A>(run: () => A): Effect.Effect<A> => Effect.tap(Effect.sync(run), () => settle)
     const mounted: Mounted<Model, Msg> = {
       phone,
@@ -82,6 +94,9 @@ export const mount = <Name extends string, Props, Model, Msg, Events, R>(
         }),
       type: (id, text) => act(() => view(id).type(text)),
       pan: (id, phase, at, speed) => act(() => phone.pan(view(id), phase, at, speed)),
+      chooseContextAction: (id, action) => act(() => phone.chooseContextAction(view(id), action)),
+      sheet: id => sheetOf(id),
+      swipeSheetDown: id => act(() => sheetOf(id).swipeDown()),
       frame: ms => act(() => phone.frame(ms)),
     }
     return mounted
