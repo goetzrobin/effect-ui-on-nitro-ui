@@ -434,10 +434,9 @@ bun run smoke          # runs that bundle in Node against the fake phone
 bun run static-split   # shows which modules a Release build compiles to native code
 ```
 
-`smoke` opens the menu, presses through Counter, the native list, Frame
-budget, Fluid, Search, Shaders, Breathing, Tracking, System and Chat
-(with Mic, Attach and a message's menu), and checks that nothing logs an
-error. It checks the wiring, not UIKit or timing.
+`smoke` opens the menu, opens every screen and does one thing on each
+(Chat with Mic, Attach and a message's menu), and checks that nothing logs
+an error. It checks the wiring, not UIKit or timing.
 
 ### Patches
 
