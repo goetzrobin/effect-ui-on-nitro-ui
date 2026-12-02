@@ -11,6 +11,7 @@ import { Schema } from 'effect'
 
 import * as Nitro from '../src/Nitro.ts'
 import { Breathing, ShaderSupport } from './breathing.ts'
+import { BreathingLibrary } from './breathingLibrary.ts'
 import { Chat } from './chat/chat.ts'
 import { NativeChat } from './chat/nativeChat.ts'
 import { Counter } from './counter.ts'
@@ -31,6 +32,7 @@ export const screens = [
   { screen: 'Chat', title: 'Chat', what: 'Replies streamed as markdown; speak a message or attach a file.' },
   { screen: 'NativeChat', title: 'Native chat', what: 'The same chat in one native view: list, keyboard and composer.' },
   { screen: 'Fluid', title: 'Fluid', what: 'Throw, flip and snap: springs that keep the finger\'s speed.' },
+  { screen: 'BreathingLibrary', title: 'Breathing library', what: 'A card per pattern, each a live dot form; tap one to breathe.' },
   { screen: 'Breathing', title: 'Breathing', what: 'A shader orb that eases on its own; JavaScript acts once per phase.' },
   { screen: 'DotSphere', title: 'Dot sphere', what: 'Box or 4-7-8 on a turning sphere of dots, drawn on the GPU.' },
   { screen: 'Flower', title: 'Flower breathing', what: 'The physiological sigh: rings of dots that open and loosen.' },
@@ -119,6 +121,8 @@ export const App = Nitro.component({
           return Shaders(h, { props: { shaderSupport: h.props.shaderSupport } })
         case 'Breathing':
           return Breathing(h, { props: { shaderSupport: h.props.shaderSupport } })
+        case 'BreathingLibrary':
+          return BreathingLibrary(h, { props: { shaderSupport: h.props.shaderSupport } })
         case 'DotSphere':
           return Breathing(h, {
             props: {
