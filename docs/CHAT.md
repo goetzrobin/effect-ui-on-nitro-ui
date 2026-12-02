@@ -16,7 +16,7 @@ The code is in `packages/effect-ui-nitro/playground/chat/`:
 | `markdown.ts` | The streaming markdown parser |
 | `markdownView.ts` | Markdown drawn with native views |
 | `follow.ts` | When the list keeps the newest message in view |
-| `thinking.ts` | The thinking dots |
+| `thinkingDots.ts` | The thinking dots, for an app without the shader view |
 
 ## What the screen shows
 
@@ -25,14 +25,28 @@ The code is in `packages/effect-ui-nitro/playground/chat/`:
   bubbles across the width. Replies are drawn as markdown: headings,
   bold, lists, code blocks, quotes and links.
 - **The composer.** A Liquid Glass bar at the bottom (a plain view before
-  iOS 26) with a text field that grows to about five lines, and Send. While
-  a reply is coming, Send turns into Stop.
-- **Thinking dots.** Three dots that fade in turn in the reply's bubble
-  until its first word arrives.
+  iOS 26) with `+` (attach a file), a text field that grows to about five
+  lines, Mic, and Send. While a reply is coming, Send turns into Stop.
+- **Mic.** Press Mic and speak: the words fill the field as they are
+  heard, after anything already typed. The line over the composer says
+  `Listening. Press Mic again to stop.` The final text stays in the field
+  for you to send. Press Mic again to stop; Send also stops it.
+- **Attach.** `+` opens the system file picker. The file shows as a chip
+  over the field, `Plan.pdf, 1.5 KB`, with Remove. Send adds a line to the
+  message, `Attached: Plan.pdf (1.5 KB)`, and the fake server's reply
+  starts with `I have your file Plan.pdf.` Only the name and size are
+  sent; the file's bytes are not uploaded. A file alone can be sent.
+- **Thinking.** Until the reply's first word arrives, its bubble shows the
+  thinking indicator: a short bar with a band of light moving across it
+  and the word `Thinking`, drawn by the shader view. In an app without the
+  shader view, three dots that fade in turn take its place.
 - **Latest.** A small button over the composer that shows when the list
   has stopped following new content. Press it to follow again.
-- **Selection.** Hold a message for half a second and it gets a border.
-  Hold it again to let it go. There is nothing to do with a selected
+- **Message menu.** Long-press a message for the system's context menu:
+  Select (Deselect when it is selected) gives the message a border, and
+  Reply puts the message, quoted with `> `, at the top of the field. In an
+  app without nitro-system's context menu, holding a message for half a
+  second selects it instead. There is nothing to do with a selected
   message yet: Nitro UI has no pasteboard, so Copy is left out.
 
 What to try: open Chat, type a question and press Send. Your message
@@ -193,6 +207,17 @@ screen. Whether that keeps up with the keyboard on a phone is not known.
 
 ## Holding a message
 
+With nitro-system's context menu in the app (`hasContextMenu`), the row
+carries `.contextMenu(...)` with Select and Reply, and the hold timer
+below is off. Both answer the same long press of about half a second, so
+with both on, a long press would select the message and open the menu at
+once. The menu does more (Reply) and is what a person expects on iOS, so
+it wins where it exists; the timer stays for an app without it (Android
+today). Whether UIKit's menu and the row's no-delay recogniser get along
+inside a list cell is not yet seen on a device.
+
+Without the menu:
+
 The row listens for `pressIn` and `pressOut` (a long press recogniser
 with no delay, which also tells the follow rule a finger is down). A
 Subscription waits half a second after `pressIn`; if the finger is still
@@ -201,14 +226,36 @@ UIKit long press of half a second), but a view with both recognisers
 would have the one with no delay take the touch first, so the row uses
 the timer.
 
-## Thinking dots
+## Thinking indicator
 
-`thinking.ts` is one function returning a row of three dots. A Mount
+With the shader view in the app (`shaderSupport` is `gpu` or `plain`),
+the reply shows `thinkingIndicator` from `playground/thinking.ts`: a
+`shader` element running the built-in `thinking` shader, which keeps its
+own clock on the native side, so it costs no JavaScript per frame. Its
+testID is `thinking-<reply id>` and the bar's is `thinking-<reply id>-bar`.
+
+Without it (`none`), `thinkingDots.ts` is one function returning a row of
+three dots. A Mount
 fades them in turn by setting each dot's `opacity` on every frame from
 the clock, with no Message and no draw. Nitro UI's `View.animate` has no
 repeat, so a loop on the native side would need a new animation each
-time one ends. Anything 20 points high can take its place, such as the
-Metal shader view being built in `packages/nitro-shader-view`.
+time one ends.
+
+## Mic and Attach
+
+Both use nitro-system's Effect services through the System screen's
+Commands (`AskMicrophone`, `StopListening`, `PickDocument` in
+`playground/system.ts`), so the app provides them once.
+
+- Mic: `AskMicrophone`, then a Subscription over `Speech.listen()` for one
+  session per press. Each transcript replaces the heard part of the field;
+  the final one ends the session. A second press runs `StopListening`, and
+  the final transcript still arrives. Send takes the Subscription away,
+  which cancels the session, so no words arrive after the send.
+- Attach: `PickDocument`. A cancel keeps whatever file was there. The
+  attachment line is made by `attachmentLine` in `rpc.ts`, and the fake
+  server reads it back with `attachedNames`. The RPC contract is unchanged:
+  the line is part of the message text.
 
 ## What is real and what is fake
 
@@ -235,11 +282,18 @@ On the fake phone, in Node (`bun run test`):
   block is drawn again; earlier labels are not touched; Stop; the follow
   rule; holding to select; links; the keyboard inset; the dots fade with
   no draw.
+- `chatConnections.test.ts`: the shader indicator with the shader view
+  and the dots without it, also through the App; Mic filling the field
+  from the fake speech stream, a second press, a refusal and Send while
+  listening; the attachment chip, Remove, a cancel, and the sent message
+  carrying the line; the context menu's Select and Reply, and no hold
+  timer beside it.
 - `anchor.test.ts`: the host sends the anchor after the snapshot, only
   when it changes, and the long press event.
 
 In `app/`, `bun run smoke` opens Chat in the real bundle, sends a
-message and waits for the streamed reply.
+message, sees the shader indicator, waits for the streamed reply, then
+uses Mic and Attach, sends again, and picks Reply from a message's menu.
 
 ## What still needs a device
 
@@ -257,6 +311,10 @@ message and waits for the streamed reply.
 - Streaming over HTTP on the phone: `nitro-networking`'s body stream,
   its headers, and NDJSON lines split across chunks.
 - `Linking.openURL` for links.
+- The context menu on a row in a list cell, beside the row's no-delay
+  press recogniser.
+- Speech into the field on a phone (the simulator has no microphone
+  input worth testing), and the file picker's sheet over the keyboard.
 - Liquid Glass on the composer over the list.
 - The fixed 34 point bottom inset stands in for the safe area, as the 54
   point top inset does.

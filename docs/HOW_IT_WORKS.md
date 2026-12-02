@@ -149,7 +149,9 @@ Swift one does not.
 
 ## What each screen should show
 
-The menu lists thirteen screens. Back, top left, returns to it.
+The menu lists thirteen screens: Chat, Fluid, Breathing, Tracking and
+System first, then Counter to Glass, then Shaders. Back, top left,
+returns to it.
 
 - **Counter.** A large number and Minus, Reset and Plus. Each press changes
   the number at once.
@@ -256,13 +258,18 @@ The menu lists thirteen screens. Back, top left, returns to it.
     down; it rests at low, middle or full, whichever is nearest where the
     flick would land. Past either end it follows the finger less and less.
 - **Chat.** A conversation in the native list and a glass composer over
-  the keyboard. Send a question: it shows at once, three dots fade in
-  turn, then the reply streams in word by word as markdown (a heading,
+  the keyboard. Send a question: it shows at once, the thinking bar
+  (the shader view, with the word `Thinking`; three fading dots in an
+  app without it) shows, then the reply streams in word by word as markdown (a heading,
   bold, a numbered list with a nested list, a quote, inline code, a
   link). Send turns into Stop while it comes; Stop ends the reply and the
   line under it says `Stopped.` Scroll up while a reply streams: the list
-  stays put and Latest appears. Hold a message for half a second: it gets
-  a border. The details are in [CHAT.md](CHAT.md).
+  stays put and Latest appears. Long-press a message: a menu with Select
+  (a border) and Reply (quotes it into the field); without nitro-system,
+  holding it half a second selects it. Mic fills the field as you speak,
+  and `+` attaches a file shown as a chip, `Plan.pdf, 1.5 KB`; the sent
+  message ends with `Attached: Plan.pdf (1.5 KB)` and the reply starts
+  `I have your file Plan.pdf.` The details are in [CHAT.md](CHAT.md).
 
 ## Tests
 
@@ -276,13 +283,15 @@ bun run test        # every package, from the repository root
 bun run typecheck
 ```
 
-195 tests in `packages/effect-ui-nitro`: the host's operations, components on the fake phone, the list,
+209 tests in `packages/effect-ui-nitro`: the host's operations, components on the fake phone, the list,
 FrameBudget, the shader element, the tracking game's rules, sheets,
 context menus, the camera view, fluid motion, the Chat screen's markdown
-parser and RPC, and every playground screen (Search runs on the note
+parser and RPC, Chat's links to the shader view, speech, files and the
+context menu, and every playground screen (Search runs on the note
 index's fake, System on nitro-system's fakes, Fluid on nitro-fluid's).
-41 more in `packages/nitro-fluid` cover the motion math, the fake and the
-Effect service. The tests were written before the code, or checked by putting a
+More in the other packages: 50 in `nitro-note-index`, 41 in
+`nitro-fluid` (the motion math, the fake and the Effect service), 12 in
+`nitro-system` and 5 in `nitro-shader-view`. The tests were written before the code, or checked by putting a
 defect in the code on purpose and watching them go red.
 
 In the app, `bun run bundle` builds the iOS bundle on Linux and
@@ -316,5 +325,11 @@ The ones about timing and touch need a phone to settle:
   [SHADERS_AND_GAMES.md](SHADERS_AND_GAMES.md#what-needs-a-device).
 - The Fluid module: none of its Swift or Kotlin was compiled. See
   [FLUID.md](FLUID.md#needs-a-mac-or-a-device).
+- nitro-system (sheets, context menus, speech, documents, camera): none
+  of its Swift or Kotlin was compiled. See
+  [SYSTEM.md](SYSTEM.md#not-verified).
+- Chat on a phone: the anchor, the keyboard, streaming, and the context
+  menu on a row inside a list cell. See
+  [CHAT.md](CHAT.md#what-still-needs-a-device).
 - The playground uses a fixed 54 point top inset instead of the safe area.
 - Android was not built.

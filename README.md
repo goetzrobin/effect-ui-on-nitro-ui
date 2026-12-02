@@ -328,6 +328,11 @@ The menu lists them. Back, top left, returns to the menu.
 
 | Screen | What to try |
 |---|---|
+| Chat | Send a question. The reply streams in word by word as markdown. Press Stop mid reply; scroll up while it streams and press Latest. Press Mic and speak; press + to attach a file; long-press a message for Select and Reply. See [docs/CHAT.md](docs/CHAT.md). |
+| Fluid | Throw a card, catch one in flight, flip the card, flick the sheet. See [docs/FLUID.md](docs/FLUID.md). |
+| Breathing | Pick a pattern and press Start. The orb eases on the GPU; JavaScript acts once per phase. |
+| Tracking | Follow the flashing dots for 8 seconds, then tap them. Watch the dropped frames. |
+| System | Open the sheet and drag it between heights; long-press the card; Listen and speak; pick a file and read it; allow the camera and take a photo (a phone only). |
 | Counter | Press Minus, Reset and Plus. Each press changes the number at once. |
 | Typing | Type. The text is echoed below, with a count. It stops at 40 letters. |
 | Native list | Scroll the feed fast. No row should be cut off. Tap Like: only that row changes. |
@@ -336,16 +341,12 @@ The menu lists them. Back, top left, returns to the menu.
 | Search | Pick 200,000 notes, then Type for me in each mode. Watch the dot and the longest stall. |
 | Glass | Drag the panel over the stripes. Liquid Glass on iOS 26 and later. |
 | Shaders | Watch the thinking bar and the grain. Faint and Strong change one uniform. |
-| Breathing | Pick a pattern and press Start. The orb eases on the GPU; JavaScript acts once per phase. |
-| Tracking | Follow the flashing dots for 8 seconds, then tap them. Watch the dropped frames. |
-| System | Open the sheet and drag it between heights; long-press the card; Listen and speak; pick a file and read it; allow the camera and take a photo (a phone only). |
-| Fluid | Throw a card, catch one in flight, flip the card, flick the sheet. See [docs/FLUID.md](docs/FLUID.md). |
-| Chat | Send a question. The reply streams in word by word as markdown. Press Stop mid reply; scroll up while it streams and press Latest. See [docs/CHAT.md](docs/CHAT.md). |
 
 The exact text each screen shows is in
 [docs/HOW_IT_WORKS.md](docs/HOW_IT_WORKS.md#what-each-screen-should-show).
-The last three, the shader view and the game's rules are in
-[docs/SHADERS_AND_GAMES.md](docs/SHADERS_AND_GAMES.md).
+Shaders, Breathing, Tracking, the shader view and the game's rules are in
+[docs/SHADERS_AND_GAMES.md](docs/SHADERS_AND_GAMES.md); System is in
+[docs/SYSTEM.md](docs/SYSTEM.md).
 
 ### Build on a Mac
 
@@ -421,7 +422,7 @@ rebuild.
 From the root:
 
 ```sh
-bun run test         # Vitest, all three packages, in Node against a fake phone
+bun run test         # Vitest, all five packages, in Node against a fake phone
 bun run typecheck    # the packages and the app
 ```
 
@@ -434,9 +435,9 @@ bun run static-split   # shows which modules a Release build compiles to native 
 ```
 
 `smoke` opens the menu, presses through Counter, the native list, Frame
-budget, Search, Shaders, Breathing, Tracking and System, and checks that
-nothing logs an error. It checks the
-wiring, not UIKit or timing.
+budget, Fluid, Search, Shaders, Breathing, Tracking, System and Chat
+(with Mic, Attach and a message's menu), and checks that nothing logs an
+error. It checks the wiring, not UIKit or timing.
 
 ### Patches
 
@@ -452,14 +453,19 @@ applies it on `bun install`.
 
 ### Status
 
-Tested on the fake phone (Node) and on the iOS simulator. Not yet run on a
-phone. Android was not built. The shader view's Swift, Metal, Kotlin and
-AGSL have not been compiled yet, and the Shaders, Breathing and Tracking
-screens have only run on the fake phone. The Static Hermes switch has only been
-checked on Linux: the split and the C output, not a device. nitro-system
-(the System screen) is tested on the fake phone and in the smoke run only:
-none of its Swift or Kotlin has been compiled. See
-[docs/SYSTEM.md](docs/SYSTEM.md#not-verified).
+The first seven screens (Counter to Glass) have run on the iOS
+simulator. Everything added since, Chat, Fluid, Breathing, Tracking,
+System and Shaders, and the links between them, has only run on the fake
+phone in Node and in the smoke run. None of the Swift, Kotlin, Metal or
+AGSL in `nitro-shader-view`, `nitro-system` and `nitro-fluid` has been
+compiled yet. Not yet run on a phone. Android was not built. The Static
+Hermes switch has only been checked on Linux: the split and the C output,
+not a device. [docs/MORNING.md](docs/MORNING.md) has the steps for the
+first build on a Mac and what to report. Per screen:
+[docs/CHAT.md](docs/CHAT.md#what-still-needs-a-device),
+[docs/FLUID.md](docs/FLUID.md#needs-a-mac-or-a-device),
+[docs/SYSTEM.md](docs/SYSTEM.md#not-verified) and
+[docs/SHADERS_AND_GAMES.md](docs/SHADERS_AND_GAMES.md).
 
 ### License
 

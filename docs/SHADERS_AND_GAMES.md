@@ -251,7 +251,7 @@ There was no Swift, Metal or Android toolchain where this was written. On a
 Mac and a phone, check:
 
 - that the Swift package builds and the app links `NitroShaderView`, and
-  that `bun run native` lists three app modules;
+  that `bun run native` lists five app modules (see the README);
 - that the Metal source compiles at run time (a compile error shows as a
   blank view: `ShaderLibrary` returns nil), and the uniform struct lines up
   (the test in `nitro-shader-view/test` checks the names and order, not the

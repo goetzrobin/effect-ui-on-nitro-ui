@@ -46,9 +46,10 @@ the specs take Nitro UI's `View` and `ViewController` and `CameraView`
 extends `View`. The generated bindings are checked in;
 `cd packages/nitro-system && bun run specs` makes them again.
 
-`nitro-ui prepare` now reports three app modules: the note index, Liquid
-Glass and nitro-system (checked on Linux, where prepare runs Nitrogen and
-links the Swift package without building it).
+`nitro-ui prepare` reports five app modules on `feat/all`: the note
+index, Liquid Glass, the shader view, nitro-system and nitro-fluid; three
+on the System branch alone. This was checked on Linux, where prepare runs
+Nitrogen and links the Swift package without building it.
 
 The host (`effect-ui-nitro`) never imports nitro-system. `natives.ts`
 looks its classes up by name (`system.SheetPresenter`, `system.ContextMenu`,
