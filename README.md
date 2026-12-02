@@ -322,13 +322,14 @@ it is, still has to be measured on a Mac. See
 
 ## Try it
 
-### The thirteen screens
+### The fourteen screens
 
 The menu lists them. Back, top left, returns to the menu.
 
 | Screen | What to try |
 |---|---|
 | Chat | Send a question. The reply streams in word by word as markdown. Press Stop mid reply; scroll up while it streams and press Latest. Press Mic and speak; press + to attach a file; long-press a message for Select and Reply. See [docs/CHAT.md](docs/CHAT.md). |
+| Native chat | The same conversation as Chat, drawn by one native view. Send a question: it moves to the top and the reply is written into the space under it. Scroll up while it streams and press the down arrow. Open and drag down the keyboard. Long-press a message for Copy and Reply. See [docs/NATIVE_CHAT.md](docs/NATIVE_CHAT.md). |
 | Fluid | Throw a card, catch one in flight, flip the card, flick the sheet. See [docs/FLUID.md](docs/FLUID.md). |
 | Breathing | Pick a pattern and press Start. The orb eases on the GPU; JavaScript acts once per phase. |
 | Tracking | Follow the flashing dots for 8 seconds, then tap them. Watch the dropped frames. |
@@ -422,7 +423,7 @@ rebuild.
 From the root:
 
 ```sh
-bun run test         # Vitest, all five packages, in Node against a fake phone
+bun run test         # Vitest, all six packages, in Node against a fake phone
 bun run typecheck    # the packages and the app
 ```
 
@@ -435,7 +436,8 @@ bun run static-split   # shows which modules a Release build compiles to native 
 ```
 
 `smoke` opens the menu, opens every screen and does one thing on each
-(Chat with Mic, Attach and a message's menu), and checks that nothing logs
+(Chat with Mic, Attach and a message's menu, then Native chat with a
+streamed reply), and checks that nothing logs
 an error. It checks the wiring, not UIKit or timing.
 
 ### Patches
@@ -454,14 +456,15 @@ applies it on `bun install`.
 
 The first seven screens (Counter to Glass) have run on the iOS
 simulator. Everything added since, Chat, Fluid, Breathing, Tracking,
-System and Shaders, and the links between them, has only run on the fake
-phone in Node and in the smoke run. None of the Swift, Kotlin, Metal or
-AGSL in `nitro-shader-view`, `nitro-system` and `nitro-fluid` has been
-compiled yet. Not yet run on a phone. Android was not built. The Static
+System, Shaders and Native chat, and the links between them, has only run
+on the fake phone in Node and in the smoke run. None of the Swift, Kotlin,
+Metal or AGSL in `nitro-shader-view`, `nitro-system`, `nitro-fluid` and
+`nitro-chat-view` has been compiled yet. Not yet run on a phone. Android was not built. The Static
 Hermes switch has only been checked on Linux: the split and the C output,
 not a device. [docs/MORNING.md](docs/MORNING.md) has the steps for the
 first build on a Mac and what to report. Per screen:
 [docs/CHAT.md](docs/CHAT.md#what-still-needs-a-device),
+[docs/NATIVE_CHAT.md](docs/NATIVE_CHAT.md#what-to-check-on-a-device),
 [docs/FLUID.md](docs/FLUID.md#needs-a-mac-or-a-device),
 [docs/SYSTEM.md](docs/SYSTEM.md#not-verified) and
 [docs/SHADERS_AND_GAMES.md](docs/SHADERS_AND_GAMES.md).
