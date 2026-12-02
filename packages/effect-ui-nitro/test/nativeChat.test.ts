@@ -108,7 +108,7 @@ describe('the Native chat screen', () => {
         let shown: ReadonlyArray<WireMessage> = []
         let most = 0
         for (const call of view.calls) {
-          if (call.op === 'setComposerText' || call.op === 'scrollToLatest') continue
+          if (call.op === 'setComposerText' || call.op === 'setComposerAttachments' || call.op === 'scrollToLatest') continue
           shown = applyOps(shown, [call])
           const count = shown.find(message => message.id === 'reply-1')?.blocks.length ?? 0
           expect(count).toBeGreaterThanOrEqual(most)
@@ -217,19 +217,124 @@ describe('the Native chat screen', () => {
       }),
     ))
 
-  it('Attach opens the document picker; the file goes with the next message', () =>
+  it('Files in the attach menu opens the document picker; the file waits over the composer and goes with the next message', () =>
     run(
       Effect.gen(function* () {
         const { app, view, documents } = yield* mount()
-        view.emit('attachPressed')
+        view.pressAttachFiles()
         expect(yield* until(app, () => documents.isOpen)).toBe(true)
         documents.choose('Plan.pdf', 'application/pdf', new Uint8Array(1536))
-        expect(yield* until(app, () => view.notice.includes('Plan.pdf'))).toBe(true)
+        expect(yield* until(app, () => view.composerAttachments.length === 1)).toBe(true)
+        expect(view.composerAttachments[0]).toMatchObject({ kind: 'file', name: 'Plan.pdf', size: 1536 })
         view.typeText('My plan')
         view.pressSend()
         yield* app.settle
-        expect(textOf(byId(view, 'user-2'))).toBe('My plan\n\nAttached: Plan.pdf (1.5 KB)')
-        expect(view.notice).toBe('')
+        expect(textOf(byId(view, 'user-2'))).toBe('My plan')
+        expect(byId(view, 'user-2')!.att?.map(each => [each.kind, each.name, each.size])).toEqual([['file', 'Plan.pdf', 1536]])
+        expect(view.composerAttachments).toEqual([])
+      }),
+    ))
+
+  it('attachments flow from the pickers to the composer, to the user message, to the server\'s reply', () =>
+    run(
+      Effect.gen(function* () {
+        const { app, view, documents, server } = yield* mount()
+        view.pickPhotos([
+          { name: 'IMG_1.heic', size: 2_400_000, width: 4032, height: 3024 },
+          { name: 'IMG_2.heic', size: 1_900_000, width: 3024, height: 4032 },
+        ])
+        yield* app.settle
+        expect(view.composerAttachments.map(each => each.name)).toEqual(['IMG_1.heic', 'IMG_2.heic'])
+        view.pressAttachFiles()
+        expect(yield* until(app, () => documents.isOpen)).toBe(true)
+        documents.choose('Plan.pdf', 'application/pdf', new Uint8Array(1536))
+        expect(yield* until(app, () => view.composerAttachments.length === 3)).toBe(true)
+        // The remove button on the second photo.
+        view.removeAttachment(view.composerAttachments[1]!.id)
+        yield* app.settle
+        expect(view.composerAttachments.map(each => each.name)).toEqual(['IMG_1.heic', 'Plan.pdf'])
+        // Attachments alone can be sent.
+        view.pressSend()
+        yield* app.settle
+        const sent = byId(view, 'user-2')!
+        expect(sent.blocks).toEqual([])
+        expect(sent.att?.map(each => [each.kind, each.name])).toEqual([
+          ['image', 'IMG_1.heic'],
+          ['file', 'Plan.pdf'],
+        ])
+        expect(sent.att?.[0]).toMatchObject({ w: 4032, h: 3024, uri: 'file:///tmp/NitroChatAttachments/IMG_1.heic' })
+        expect(view.composerAttachments).toEqual([])
+        expect(yield* until(app, () => byId(view, 'reply-1')?.status === 'done')).toBe(true)
+        expect(textOf(byId(view, 'reply-1'))).toContain('I have your file IMG_1.heic and Plan.pdf.')
+        expect(server.stats.finished).toBe(1)
+      }),
+    ))
+
+  it('Retry runs the last turn again against the fake server, in place of the old reply', () =>
+    run(
+      Effect.gen(function* () {
+        const { app, view } = yield* mount({ answers: ['First answer.', 'Second answer.'] })
+        view.typeText('Plan my week')
+        view.pressSend()
+        expect(yield* until(app, () => byId(view, 'reply-1')?.status === 'done')).toBe(true)
+        view.messageAction('reply-1', 'good')
+        yield* app.settle
+        view.messageAction('reply-1', 'retry')
+        expect(yield* until(app, () => byId(view, 'reply-2')?.status === 'done')).toBe(true)
+        expect(view.shown.map(message => message.id)).toEqual(['u0', 'a0', 'user-2', 'reply-2'])
+        expect(textOf(byId(view, 'reply-2'))).toBe('Second answer.')
+        expect(byId(view, 'reply-2')!.fb).toBeUndefined()
+        // Only the last reply can be tried again.
+        view.messageAction('a0', 'retry')
+        yield* app.settle
+        expect(view.shown.map(message => message.id)).toEqual(['u0', 'a0', 'user-2', 'reply-2'])
+        expect(view.notice).toBe('Only the latest reply can be tried again.')
+      }),
+    ))
+
+  it('Good and Bad are recorded and shown on the reply; pressing the chosen one again clears it', () =>
+    run(
+      Effect.gen(function* () {
+        const { app, view } = yield* mount()
+        view.messageAction('a0', 'good')
+        yield* app.settle
+        expect(byId(view, 'a0')!.fb).toBe('good')
+        expect(app.root.model()?.feedback).toEqual({ a0: 'good' })
+        view.messageAction('a0', 'bad')
+        yield* app.settle
+        expect(byId(view, 'a0')!.fb).toBe('bad')
+        view.messageAction('a0', 'bad')
+        yield* app.settle
+        expect(byId(view, 'a0')!.fb).toBeUndefined()
+        expect(app.root.model()?.feedback).toEqual({})
+        // Copy and Share are done natively: nothing changes.
+        view.typeText('Draft')
+        view.messageAction('a0', 'copy')
+        view.messageAction('a0', 'share')
+        yield* app.settle
+        expect(view.composerText).toBe('Draft')
+      }),
+    ))
+
+  it('Edit puts a user message back in the composer', () =>
+    run(
+      Effect.gen(function* () {
+        const { app, view } = yield* mount()
+        view.typeText('something else')
+        view.messageAction('u0', 'edit')
+        yield* app.settle
+        expect(view.composerText).toBe('How long should I rest?')
+      }),
+    ))
+
+  it('Ask Sam about this quotes the selected text into the composer, before what was typed', () =>
+    run(
+      Effect.gen(function* () {
+        const { app, view } = yield* mount()
+        view.typeText('Why?')
+        view.askAbout('a0', 'one day\noff')
+        yield* app.settle
+        expect(view.composerText).toBe('> one day\n> off\n\nWhy?')
       }),
     ))
 

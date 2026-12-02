@@ -34,7 +34,7 @@ import type { LayoutStyleProps } from './vendor/nitro-ui/LayoutStyleProps.ts'
 import type { StyleProps } from './vendor/nitro-ui/StyleProps.ts'
 import type { NitroNode } from './internal/node.ts'
 import type { FluidTransform } from 'nitro-fluid/types'
-import type { ChatMessageInput } from 'nitro-chat-view/wire'
+import type { ChatAttachment, ChatMessageInput } from 'nitro-chat-view/wire'
 
 export type { NitroNode }
 
@@ -183,6 +183,9 @@ export interface ListProps extends ViewProps {
  */
 export type ChatViewMessage = ChatMessageInput
 
+/** A picked image or file, in a message or waiting in the composer. */
+export type ChatViewAttachment = ChatAttachment
+
 /**
  * A whole chat screen drawn natively by `nitro-chat-view`: the transcript,
  * the thinking row, the composer and its ride on the keyboard. JavaScript
@@ -195,6 +198,8 @@ export interface ChatViewProps extends ViewProps {
   readonly isStreaming?: boolean | undefined
   /** The composer's text. The view sets it when it differs from what is typed there. */
   readonly composerText?: string | undefined
+  /** Attachments waiting in the composer: thumbnails and chips over the field, each with a remove button. */
+  readonly composerAttachments?: ReadonlyArray<ChatViewAttachment> | undefined
   readonly placeholder?: string | undefined
   readonly showsMic?: boolean | undefined
   readonly showsAttach?: boolean | undefined
@@ -384,13 +389,23 @@ export interface ChatViewEvents {
   readonly send: TextPayload
   readonly changeText: TextPayload
   readonly micPressed: {}
-  readonly attachPressed: {}
+  /** Files in the attach menu (`source` is `files`): open the document picker. Photos and the camera are picked natively. */
+  readonly attachPressed: { readonly source: string }
   readonly stopPressed: {}
   readonly linkPressed: { readonly url: string }
-  /** An action from a message's menu: `copy` (already on the pasteboard) or `reply`. */
+  /**
+   * A message action: `copy` (already on the pasteboard), `retry`, `good`,
+   * `bad`, `share` (the share sheet already opened), `edit` or `reply`.
+   */
   readonly contextAction: { readonly id: string; readonly action: string }
-  /** The newest content went out of view (`false`) or came back (`true`). */
+  /** The latest content went out of view (`false`) or came back (`true`). */
   readonly scrolledAway: { readonly isAtBottom: boolean }
+  /** "Ask Sam about this" on text selected in message `id`. */
+  readonly askAbout: { readonly id: string; readonly text: string }
+  /** Photos or a camera picture, copied to files the app may read. */
+  readonly attachmentsPicked: { readonly attachments: ReadonlyArray<ChatViewAttachment> }
+  /** The remove button on a composer attachment. */
+  readonly attachmentRemoved: { readonly id: string }
 }
 
 export type EventsOf<K extends string> = K extends 'textInput'

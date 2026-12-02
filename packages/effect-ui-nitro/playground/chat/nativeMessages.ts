@@ -7,12 +7,15 @@
  * the same array, and a reply that grows goes through `advance`, which
  * keeps settled blocks as the same objects. The host then sends the view
  * nothing for messages that did not change and only the tail of the one
- * that grew. User messages are shown as typed, in one paragraph.
+ * that grew. User messages are shown as typed, in one paragraph (none
+ * when only attachments were sent). Attachments are kept as the same array
+ * while their files are the same, and the feedback chosen for a reply goes
+ * with it.
  */
-import type { ChatMessageInput } from 'nitro-chat-view/wire'
+import type { ChatFeedback, ChatMessageInput } from 'nitro-chat-view/wire'
 
 import { advance, type Block, start, type State } from './markdown.ts'
-import type { ChatMessage } from './rpc.ts'
+import type { ChatAttachment, ChatMessage } from './rpc.ts'
 
 /** The reply being written: the same fields the Chat screen keeps. */
 export interface ReplyView {
@@ -50,18 +53,37 @@ export const makeMessages = () => {
   const plain = (id: string, text: string): ReadonlyArray<Block> => {
     const before = typed.get(id)
     if (before !== undefined && before.text === text) return before.blocks
-    const blocks: ReadonlyArray<Block> = [{ _tag: 'Paragraph', key: 'b0', runs: [{ text }] }]
+    const blocks: ReadonlyArray<Block> = text === '' ? [] : [{ _tag: 'Paragraph', key: 'b0', runs: [{ text }] }]
     typed.set(id, { text, blocks })
     return blocks
   }
 
-  return (history: ReadonlyArray<ChatMessage>, reply: ReplyView | null): Array<ChatMessageInput> => {
+  const files = new Map<string, { readonly key: string; readonly list: ReadonlyArray<ChatAttachment> }>()
+
+  /** The same array while the files are the same: the history is read again after each reply, as new objects. */
+  const attachments = (message: ChatMessage): ReadonlyArray<ChatAttachment> | undefined => {
+    const list = message.attachments
+    if (list === undefined || list.length === 0) return undefined
+    const key = list.map(each => `${each.id} ${each.uri}`).join('\n')
+    const before = files.get(message.id)
+    if (before !== undefined && before.key === key) return before.list
+    files.set(message.id, { key, list })
+    return list
+  }
+
+  return (
+    history: ReadonlyArray<ChatMessage>,
+    reply: ReplyView | null,
+    feedback: Readonly<Record<string, ChatFeedback>> = {},
+  ): Array<ChatMessageInput> => {
     const messages: Array<ChatMessageInput> = history.map(message => ({
       id: message.id,
       role: message.role,
       status: 'done',
       note: reply !== null && reply.replyId === message.id ? noteOf(reply) : '',
       blocks: message.role === 'user' ? plain(message.id, message.text) : markdown(message.id, message.text, false),
+      attachments: attachments(message),
+      feedback: feedback[message.id],
     }))
     if (reply !== null && !history.some(message => message.id === reply.replyId)) {
       const streaming = isStreaming(reply)
@@ -71,6 +93,7 @@ export const makeMessages = () => {
         status: reply.status === 'waiting' ? 'waiting' : streaming ? 'streaming' : 'done',
         note: noteOf(reply),
         blocks: reply.status === 'waiting' ? [] : markdown(reply.replyId, reply.text, streaming),
+        feedback: feedback[reply.replyId],
       })
     }
     return messages

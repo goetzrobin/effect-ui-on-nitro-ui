@@ -236,7 +236,18 @@ export interface NShaderView extends NView {
 
 /** What the native chat view tells JavaScript. Fields an event does not use are empty. See `nitro-chat-view`. */
 export interface NChatViewEvent {
-  readonly kind: 'send' | 'changeText' | 'micPressed' | 'attachPressed' | 'stopPressed' | 'linkPressed' | 'contextAction' | 'scrolledAway'
+  readonly kind:
+    | 'send'
+    | 'changeText'
+    | 'micPressed'
+    | 'attachPressed'
+    | 'stopPressed'
+    | 'linkPressed'
+    | 'contextAction'
+    | 'scrolledAway'
+    | 'askAbout'
+    | 'attachmentsPicked'
+    | 'attachmentRemoved'
   readonly text: string
   readonly id: string
   readonly action: string
@@ -259,6 +270,7 @@ export interface NChatView extends NView {
   setMessage(id: string, json: string): void
   appendToMessage(id: string, json: string): void
   setComposerText(text: string): void
+  setComposerAttachments(json: string): void
   scrollToLatest(animated: boolean): void
   setOnEvent(listener: (event: NChatViewEvent) => void): void
 }

@@ -8,15 +8,17 @@
  * delays use Effect's Clock, so a test can run them with TestClock or set
  * them to 0.
  *
- * A message with attachment lines (see `attachmentLine` in `rpc.ts`) gets a
- * reply that starts by naming the files.
+ * A message with attachments, or with attachment lines (see
+ * `attachmentLine` in `rpc.ts`), gets a reply that starts by naming the
+ * files. Retry takes the last reply out and answers the same message
+ * again with the next answer.
  *
  * A reply that is interrupted stops at once: no more words are made, and
  * what was sent so far is saved as the reply.
  */
 import { Effect, Exit, Ref, Stream } from 'effect'
 
-import { attachedNames, ChatError, type ChatMessage, ChatRpcs } from './rpc.ts'
+import { attachedNames, ChatError, type ChatAttachment, type ChatMessage, ChatRpcs } from './rpc.ts'
 
 /** What the fake answers, in turn. Markdown, to show the renderer. */
 export const ANSWERS: ReadonlyArray<string> = [
@@ -113,18 +115,35 @@ export const fakeServer = (options: FakeOptions = {}) => {
       /** Replies started and not yet streamed: their id and answer. */
       const pending = new Map<string, string>()
       let replies = 0
+      /** Starts the next reply to a message: its id, and the answer waiting for `ChatReply`. */
+      const startReply = (text: string, attachments: ReadonlyArray<ChatAttachment>) => {
+        const replyId = `reply-${++replies}`
+        // A message with files gets a first line that names them.
+        const files = [...attachedNames(text), ...attachments.map(attachment => attachment.name)]
+        const ack = files.length === 0 ? '' : `I have your file ${files.map(name => `**${name}**`).join(' and ')}.\n\n`
+        pending.set(replyId, ack + answers[(replies - 1) % answers.length]!)
+        return { replyId }
+      }
       return {
         ChatHistory: () => Ref.get(history),
-        ChatSend: ({ id, text }) =>
+        ChatSend: ({ id, text, attachments }) =>
           Effect.gen(function* () {
-            if (text.trim() === '') return yield* new ChatError({ reason: 'The message is empty.' })
-            yield* Ref.update(history, messages => [...messages, { id, role: 'user' as const, text }])
-            const replyId = `reply-${++replies}`
-            // A message with a file gets a first line that names it.
-            const files = attachedNames(text)
-            const ack = files.length === 0 ? '' : `I have your file ${files.map(name => `**${name}**`).join(' and ')}.\n\n`
-            pending.set(replyId, ack + answers[(replies - 1) % answers.length]!)
-            return { replyId }
+            const files = attachments ?? []
+            if (text.trim() === '' && files.length === 0) return yield* new ChatError({ reason: 'The message is empty.' })
+            const message: ChatMessage = files.length === 0 ? { id, role: 'user', text } : { id, role: 'user', text, attachments: files }
+            yield* Ref.update(history, messages => [...messages, message])
+            return startReply(text, files)
+          }),
+        ChatRetry: ({ replyId }) =>
+          Effect.gen(function* () {
+            const messages = yield* Ref.get(history)
+            const last = messages.at(-1)
+            const asked = messages.at(-2)
+            if (last?.id !== replyId || last.role !== 'assistant' || asked?.role !== 'user') {
+              return yield* new ChatError({ reason: 'Only the latest reply can be tried again.' })
+            }
+            yield* Ref.set(history, messages.slice(0, -1))
+            return startReply(asked.text, asked.attachments ?? [])
           }),
         ChatReply: ({ replyId }) => {
           const answer = pending.get(replyId)

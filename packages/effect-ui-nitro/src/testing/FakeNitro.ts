@@ -25,7 +25,7 @@
  */
 import { FakeFluid } from 'nitro-fluid/testing'
 import { distanceToLatest, pinnedOffset, replyRoom, showsLatest } from 'nitro-chat-view/scroll'
-import { applyOps, type ChatOp, type WireBlock, type WireMessage } from 'nitro-chat-view/wire'
+import { applyOps, type ChatAttachment, type ChatOp, readPickedAttachments, type WireBlock, type WireMessage } from 'nitro-chat-view/wire'
 
 import type {
   AnimationCurve,
@@ -427,7 +427,11 @@ export class FakeView
 
 /** A spring. `startAnimation()` makes its changes at once. */
 /** A call the host made on a chat view, as the wire's ops and the two calls that are not about messages. */
-export type FakeChatCall = ChatOp | { readonly op: 'setComposerText'; readonly text: string } | { readonly op: 'scrollToLatest' }
+export type FakeChatCall =
+  | ChatOp
+  | { readonly op: 'setComposerText'; readonly text: string }
+  | { readonly op: 'setComposerAttachments'; readonly json: string }
+  | { readonly op: 'scrollToLatest' }
 
 /** One measure of the fake chat list, after a call changed it. */
 export interface FakeChatFrame {
@@ -597,6 +601,8 @@ export class FakeChatView extends FakeView implements NChatView {
   notice = ''
   /** What the composer shows. */
   composerText = ''
+  /** The attachments over the composer's field. */
+  composerAttachments: ReadonlyArray<ChatAttachment> = []
   readonly calls: Array<FakeChatCall> = []
   /** The messages the native view would show now. */
   shown: ReadonlyArray<WireMessage> = []
@@ -623,6 +629,10 @@ export class FakeChatView extends FakeView implements NChatView {
   setComposerText(text: string): void {
     this.calls.push({ op: 'setComposerText', text })
     this.composerText = text
+  }
+  setComposerAttachments(json: string): void {
+    this.calls.push({ op: 'setComposerAttachments', json })
+    this.composerAttachments = readPickedAttachments(json)
   }
   scrollToLatest(): void {
     this.calls.push({ op: 'scrollToLatest' })
@@ -653,6 +663,44 @@ export class FakeChatView extends FakeView implements NChatView {
   pressSend(): void {
     if (this.isStreaming) this.emit('stopPressed')
     else this.emit('send', { text: this.composerText })
+  }
+
+  /** A button in a reply's action row, or an item in a user message's menu. */
+  messageAction(id: string, action: 'copy' | 'retry' | 'good' | 'bad' | 'share' | 'edit' | 'reply'): void {
+    this.emit('contextAction', { id, action })
+  }
+
+  /** The person selects `text` in message `id` and picks "Ask Sam about this". */
+  askAbout(id: string, text: string): void {
+    this.emit('askAbout', { id, text })
+  }
+
+  /** Files in the attach menu. */
+  pressAttachFiles(): void {
+    this.emit('attachPressed', { action: 'files' })
+  }
+
+  /** Photos or a camera picture were picked natively: they come as wire attachments in JSON. */
+  pickPhotos(photos: ReadonlyArray<{ readonly name: string; readonly size: number; readonly width: number; readonly height: number }>): void {
+    const json = JSON.stringify(
+      photos.map((photo, index) => ({
+        id: `photo-${this.picks}-${index}`,
+        kind: 'image',
+        name: photo.name,
+        size: photo.size,
+        uri: `file:///tmp/NitroChatAttachments/${photo.name}`,
+        w: photo.width,
+        h: photo.height,
+      })),
+    )
+    this.picks++
+    this.emit('attachmentsPicked', { text: json })
+  }
+  private picks = 0
+
+  /** The remove button on a composer attachment. */
+  removeAttachment(id: string): void {
+    this.emit('attachmentRemoved', { id })
   }
 }
 
