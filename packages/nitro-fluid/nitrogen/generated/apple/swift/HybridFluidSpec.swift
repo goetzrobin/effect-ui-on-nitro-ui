@@ -21,6 +21,7 @@ public protocol HybridFluidSpec_protocol: HybridFluidSpec_base, HybridObject {
   func spring(view: (any HybridViewSpec), to: FluidTransform, spring: FluidSpring, velocity: FluidTransform, onEnd: any Callback<(/* finished */ Bool), Void>) throws -> Void
   func stop(view: (any HybridViewSpec)) throws -> FluidTransform?
   func current(view: (any HybridViewSpec)) throws -> FluidTransform
+  func shape(view: (any HybridViewSpec), shape: FluidShape, spring: FluidSpring) throws -> Void
 
   // Static Properties
 

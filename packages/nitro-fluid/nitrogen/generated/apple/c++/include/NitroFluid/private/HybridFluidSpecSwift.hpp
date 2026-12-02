@@ -63,6 +63,7 @@ namespace margelo::nitro::fluid {
     void spring(const ::NitroUIRenderer::HybridViewSpec_cxx& view, const ::NitroFluid::FluidTransform& to, const ::NitroFluid::FluidSpring& spring, const ::NitroFluid::FluidTransform& velocity, const Callback<void(bool)>& onEnd);
     swift::Optional<::NitroFluid::FluidTransform> stop(const ::NitroUIRenderer::HybridViewSpec_cxx& view);
     ::NitroFluid::FluidTransform current(const ::NitroUIRenderer::HybridViewSpec_cxx& view);
+    void shape(const ::NitroUIRenderer::HybridViewSpec_cxx& view, const ::NitroFluid::FluidShape& shape, const ::NitroFluid::FluidSpring& spring);
     // Constructor
     static ::NitroFluid::HybridFluidSpec_cxx constructor();
 

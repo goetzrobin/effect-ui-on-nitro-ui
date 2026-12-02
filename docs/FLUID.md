@@ -156,6 +156,16 @@ and `turn`. `springBack` still works: with `.motion(...)` it springs to the
 motion's `to` at the finger's velocity. Views without `.motion(...)` keep
 the old translation path, so the Touch screen is unchanged.
 
+## Outlines: `shape`
+
+`fluid.shape(view, { points, fill, stroke, lineWidth }, spring)` draws a
+closed outline under a view's content (a `CAShapeLayer` on iOS, a
+background drawable on Android). Each later call springs the old outline
+into the new one point by point, so all of one view's outlines have the
+same number of points. The host's `morph` element uses it; the Mood map's
+bubbles and the breathing cues' nose, mouth and check are morphs. See
+[EXPLORATIONS.md](EXPLORATIONS.md).
+
 ## What runs where
 
 | When | In JavaScript (main thread) | In UIKit / Core Animation |

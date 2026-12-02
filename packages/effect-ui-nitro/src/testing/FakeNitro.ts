@@ -127,8 +127,17 @@ export class FakeView
   /** Inside a running animation's changes. */
   private animating = false
 
-  // Label.
-  color = 0x000000ff
+  // Label, and a shader view's colour.
+  private _color = 0x000000ff
+  /** Every colour set on this view, in order: a shader view's uniforms should change only at phase boundaries. */
+  readonly colorSets: Array<number> = []
+  get color(): number {
+    return this._color
+  }
+  set color(value: number) {
+    this.colorSets.push(value)
+    this._color = value
+  }
   fontSize = 17
   fontWeight: FontWeight = 'regular'
   lineHeight: number | undefined
@@ -166,6 +175,9 @@ export class FakeView
   shader: ShaderName = 'noise'
   backdrop = 0xffffffff
   intensity = 1
+  count = 300
+  dotSize = 0.012
+  idle = false
   private _paused = false
   readonly phaseTargets: Array<FakePhaseTarget> = []
   /** Every `animate(...)` asked of this view, in order. */

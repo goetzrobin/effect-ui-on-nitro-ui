@@ -15,6 +15,9 @@ public enum ShaderName: Int32, CaseIterable, Sendable, CustomStringConvertible {
   case `breath` = 0
   case `thinking` = 1
   case `noise` = 2
+  case `sphere` = 3
+  case `cube` = 4
+  case `bloom` = 5
 
   public static func fromRawValue(_ value: Int32) -> Self {
     return Self(rawValue: value)!
@@ -34,6 +37,12 @@ public extension ShaderName {
         self = .thinking
       case "noise":
         self = .noise
+      case "sphere":
+        self = .sphere
+      case "cube":
+        self = .cube
+      case "bloom":
+        self = .bloom
       default:
         return nil
     }
@@ -50,6 +59,12 @@ public extension ShaderName {
         return "thinking"
       case .noise:
         return "noise"
+      case .sphere:
+        return "sphere"
+      case .cube:
+        return "cube"
+      case .bloom:
+        return "bloom"
     }
   }
 

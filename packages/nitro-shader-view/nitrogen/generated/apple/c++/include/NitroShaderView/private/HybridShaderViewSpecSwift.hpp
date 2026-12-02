@@ -66,6 +66,12 @@ namespace margelo::nitro::shader {
     void setIntensity(double intensity);
     bool getPaused();
     void setPaused(bool paused);
+    double getCount();
+    void setCount(double count);
+    double getDotSize();
+    void setDotSize(double dotSize);
+    bool getIdle();
+    void setIdle(bool idle);
     // Methods
     void setPhaseTarget(double target, double seconds);
     // Constructor

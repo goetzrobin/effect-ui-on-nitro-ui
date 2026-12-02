@@ -26,6 +26,9 @@ namespace margelo::nitro {
       case hashString("breath"): return 0;
       case hashString("thinking"): return 1;
       case hashString("noise"): return 2;
+      case hashString("sphere"): return 3;
+      case hashString("cube"): return 4;
+      case hashString("bloom"): return 5;
       default: [[unlikely]]
         throw std::invalid_argument("Cannot convert \"" + string + "\" to enum ShaderName - invalid value!");
     }
@@ -36,6 +39,9 @@ namespace margelo::nitro {
       case 0: return createJSIString<"breath">(runtime);
       case 1: return createJSIString<"thinking">(runtime);
       case 2: return createJSIString<"noise">(runtime);
+      case 3: return createJSIString<"sphere">(runtime);
+      case 4: return createJSIString<"cube">(runtime);
+      case 5: return createJSIString<"bloom">(runtime);
       default: [[unlikely]]
         throw std::invalid_argument("Cannot convert ShaderName to JS - invalid value: " + std::to_string(value->value()) + "!");
     }
@@ -48,6 +54,9 @@ namespace margelo::nitro {
       case hashString("breath"): return true;
       case hashString("thinking"): return true;
       case hashString("noise"): return true;
+      case hashString("sphere"): return true;
+      case hashString("cube"): return true;
+      case hashString("bloom"): return true;
       default: return false;
     }
   }

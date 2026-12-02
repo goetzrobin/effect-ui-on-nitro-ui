@@ -13,6 +13,14 @@ export const WASH = '#f4f4f4'
 /** Links, in the chat's text. A plain blue, the one colour besides grey. */
 export const LINK = '#1d5fd0'
 
+/**
+ * Quiet tints for breathing, one per kind of phase: sea green to breathe
+ * in, ochre for the second breath in, slate blue to breathe out.
+ */
+export const SEA = '#4f7a74'
+export const OCHRE = '#a87a3d'
+export const SLATE = '#3f6690'
+
 export const page: Nitro.Layout = { flex: 1 }
 export const pad: Nitro.Layout = { padding: 16, gap: 12 }
 

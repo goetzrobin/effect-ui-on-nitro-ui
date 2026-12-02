@@ -46,6 +46,21 @@ namespace margelo::nitro::shader {
           static const auto instance_NOISE = jni::make_global(clazz->getStaticFieldValue(field_NOISE));
           return instance_NOISE;
         }
+        case 3: {
+          static const auto field_SPHERE = clazz->getStaticField<JShaderName>("SPHERE");
+          static const auto instance_SPHERE = jni::make_global(clazz->getStaticFieldValue(field_SPHERE));
+          return instance_SPHERE;
+        }
+        case 4: {
+          static const auto field_CUBE = clazz->getStaticField<JShaderName>("CUBE");
+          static const auto instance_CUBE = jni::make_global(clazz->getStaticFieldValue(field_CUBE));
+          return instance_CUBE;
+        }
+        case 5: {
+          static const auto field_BLOOM = clazz->getStaticField<JShaderName>("BLOOM");
+          static const auto instance_BLOOM = jni::make_global(clazz->getStaticFieldValue(field_BLOOM));
+          return instance_BLOOM;
+        }
         default: [[unlikely]]
           throw std::invalid_argument("Invalid ShaderName value: " + std::to_string(value));
       }

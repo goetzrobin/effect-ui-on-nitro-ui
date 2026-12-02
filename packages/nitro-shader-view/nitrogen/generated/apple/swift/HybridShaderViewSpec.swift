@@ -19,6 +19,9 @@ public protocol HybridShaderViewSpec_protocol: HybridShaderViewSpec_base, Hybrid
   var backdrop: Double { get set }
   var intensity: Double { get set }
   var paused: Bool { get set }
+  var count: Double { get set }
+  var dotSize: Double { get set }
+  var idle: Bool { get set }
 
   // Methods
   func setPhaseTarget(target: Double, seconds: Double) throws -> Void

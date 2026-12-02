@@ -182,6 +182,15 @@ public final class HybridFluidSpec_cxx {
     }
   }
 
+  public final func shape(view: HybridViewSpec_cxx, shape: FluidShape, spring: FluidSpring) -> bridge.Result_void {
+    do {
+      try __implementation.shape(view: view.getHybridViewSpec(), shape: shape, spring: spring)
+      return bridge.Result_void.withValue()
+    } catch {
+      return bridge.Result_void.withError(error.toCpp())
+    }
+  }
+
   // Constructor
 
   public class func constructor() -> bridge.Result_void_ {

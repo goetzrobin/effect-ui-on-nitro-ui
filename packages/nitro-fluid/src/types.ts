@@ -30,6 +30,22 @@ export interface FluidSpring {
 }
 
 /**
+ * A closed outline drawn under a view's content, for `shape`. Every
+ * outline a view is given should have the same number of points, so one can
+ * turn into the next point by point.
+ */
+export interface FluidShape {
+  /** x, y, x, y, ... in points, in the view's own coordinates (0, 0 is its top left). */
+  points: Array<number>
+  /** 0xRRGGBBAA. 0 draws no fill. */
+  fill: number
+  /** 0xRRGGBBAA. 0 draws no line. */
+  stroke: number
+  /** Points. 0 draws no line. */
+  lineWidth: number
+}
+
+/**
  * The module as JavaScript sees it, for any view type `V`: the real one
  * takes Nitro UI views, the fake takes the fake phone's views.
  */
@@ -54,6 +70,14 @@ export interface FluidApi<V = object> {
   stop(view: V): FluidTransform | undefined
   /** Where the view is on screen now, mid-spring or at rest. */
   current(view: V): FluidTransform
+  /**
+   * Draws `shape` under the view's content (a CAShapeLayer on iOS). The
+   * first call puts it there at once; each later call turns the outline
+   * there from wherever it is on screen, as a spring the phone runs. A
+   * `spring` with a duration of 0 jumps. The points of two outlines are
+   * paired in order, so give them the same count.
+   */
+  shape(view: V, shape: FluidShape, spring: FluidSpring): void
 }
 
 export const IDENTITY: FluidTransform = { x: 0, y: 0, scale: 1, rotationY: 0, rotationZ: 0 }

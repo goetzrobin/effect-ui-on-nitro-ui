@@ -22,6 +22,12 @@ private constructor(
     set(value) { field = value; surface.intensity = value.coerceIn(0.0, 1.0).toFloat() }
   override var paused: Boolean = false
     set(value) { field = value; surface.setPaused(value) }
+  override var count: Double = 300.0
+    set(value) { field = value; surface.count = value.coerceIn(1.0, 2000.0).toFloat() }
+  override var dotSize: Double = 0.012
+    set(value) { field = value; surface.dotSize = value.coerceIn(0.0, 0.2).toFloat() }
+  override var idle: Boolean = false
+    set(value) { field = value; surface.idle = value }
 
   override fun setPhaseTarget(target: Double, seconds: Double) {
     surface.setPhaseTarget(target.toFloat(), maxOf(0.0, seconds))

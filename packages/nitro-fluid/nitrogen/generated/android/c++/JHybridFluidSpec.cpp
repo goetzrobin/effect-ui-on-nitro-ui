@@ -17,6 +17,7 @@
 #include <NitroFluid/private/JFluidSpring.hpp>
 #include <NitroFluid/private/JCallback_void_bool.hpp>
 #include <NitroModules/JNIConverter+Callback.hpp>
+#include <NitroFluid/private/JFluidShape.hpp>
 #include <memory>
 
 namespace margelo::nitro::fluid {
@@ -36,6 +37,7 @@ namespace margelo::nitro::fluid {
       clazz.registerHybridMethod("spring", &JHybridFluidSpec::spring);
       clazz.registerHybridMethod("stop", &JHybridFluidSpec::stop);
       clazz.registerHybridMethod("current", &JHybridFluidSpec::current);
+      clazz.registerHybridMethod("shape", &JHybridFluidSpec::shape);
       clazz.registerHybridConstructor(&JHybridFluidSpec::constructor);
     });
     return hybridClass;
@@ -103,6 +105,10 @@ namespace margelo::nitro::fluid {
     static const auto __method = CxxPart::getClass()->getNonvirtualMethod<jni::local_ref<JFluidTransform>(jni::alias_ref<margelo::nitro::renderer::JHybridViewSpecJavaPart> /* view */)>("current");
     auto __result = __method(_javaPart, CxxPart::getClass(), view);
     return __result;
+  }
+  void JHybridFluidSpec::shape(const jni::local_ref<margelo::nitro::renderer::JHybridViewSpecJavaPart>& view, const jni::local_ref<JFluidShape>& shape, const jni::local_ref<JFluidSpring>& spring) {
+    static const auto __method = CxxPart::getClass()->getNonvirtualMethod<void(jni::alias_ref<margelo::nitro::renderer::JHybridViewSpecJavaPart> /* view */, jni::alias_ref<JFluidShape> /* shape */, jni::alias_ref<JFluidSpring> /* spring */)>("shape");
+    __method(_javaPart, CxxPart::getClass(), view, shape, spring);
   }
 
 } // namespace margelo::nitro::fluid

@@ -130,6 +130,37 @@ export interface ShaderProps extends ViewProps {
   /** Stops the shader's clock and any phase easing. */
   readonly paused?: boolean | undefined
   readonly phase?: PhaseTarget | undefined
+  /** How many dots `sphere` and `cube` draw. */
+  readonly count?: number | undefined
+  /** A dot's radius as a share of the view's shorter side, for `sphere`, `cube` and `bloom`. */
+  readonly dotSize?: number | undefined
+  /** The dot shaders breathe on their own slow cycle, with no phase targets. */
+  readonly idle?: boolean | undefined
+}
+
+/**
+ * A closed outline drawn under a `morph` element's content. Points are x,
+ * y, x, y, ... in the element's own coordinates. Give every outline of one
+ * element the same number of points: the phone turns one into the next
+ * point by point.
+ */
+export interface MorphOutline {
+  readonly points: ReadonlyArray<number>
+  readonly fill?: ColorValue | undefined
+  readonly stroke?: ColorValue | undefined
+  /** Points. */
+  readonly lineWidth?: number | undefined
+}
+
+/**
+ * A view with an outline under its content. A new outline springs from the
+ * old one on the phone's side (nitro-fluid's `shape`), with no JavaScript
+ * per frame. Without nitro-fluid, a round view of the fill colour.
+ */
+export interface MorphProps extends ViewProps {
+  readonly outline?: MorphOutline | undefined
+  /** How the outline turns into the next. */
+  readonly morphSpring?: Spring | undefined
 }
 
 /**
@@ -245,6 +276,7 @@ export interface TagOptions {
   readonly scrollView: { readonly style: Look; readonly props: ScrollViewProps }
   readonly glass: { readonly style: Look; readonly props: GlassProps }
   readonly shader: { readonly style: Look; readonly props: ShaderProps }
+  readonly morph: { readonly style: Look; readonly props: MorphProps }
   readonly text: { readonly style: TextLook; readonly props: TextProps }
   readonly textInput: { readonly style: Look; readonly props: TextInputProps }
   readonly list: { readonly style: Look; readonly props: ListProps }
@@ -624,7 +656,7 @@ export class TextElement<
 
 // THE VOCABULARY
 
-export const layoutTags = ['view', 'pressable', 'scrollView', 'glass', 'shader', 'sheet'] as const
+export const layoutTags = ['view', 'pressable', 'scrollView', 'glass', 'shader', 'morph', 'sheet'] as const
 export const textParents = ['text'] as const
 export const voidTags = ['textInput', 'list', 'camera', 'chatView'] as const
 

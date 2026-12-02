@@ -38,6 +38,18 @@ final class HybridShaderView: HybridShaderViewSpec {
     didSet { view.setPaused(paused) }
   }
 
+  var count: Double = 300 {
+    didSet { view.count = Float(max(1, min(2000, count))) }
+  }
+
+  var dotSize: Double = 0.012 {
+    didSet { view.dotSize = Float(max(0, min(0.2, dotSize))) }
+  }
+
+  var idle = false {
+    didSet { view.idle = idle }
+  }
+
   func setPhaseTarget(target: Double, seconds: Double) throws {
     view.setPhaseTarget(Float(target), seconds: max(0, seconds))
   }

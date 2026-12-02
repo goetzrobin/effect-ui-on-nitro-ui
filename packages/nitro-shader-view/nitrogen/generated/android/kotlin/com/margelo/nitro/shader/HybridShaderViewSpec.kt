@@ -58,6 +58,24 @@ abstract class HybridShaderViewSpec: com.margelo.nitro.renderer.HybridViewSpec()
   @set:Keep
   abstract var paused: Boolean
 
+  @get:DoNotStrip
+  @get:Keep
+  @set:DoNotStrip
+  @set:Keep
+  abstract var count: Double
+
+  @get:DoNotStrip
+  @get:Keep
+  @set:DoNotStrip
+  @set:Keep
+  abstract var dotSize: Double
+
+  @get:DoNotStrip
+  @get:Keep
+  @set:DoNotStrip
+  @set:Keep
+  abstract var idle: Boolean
+
   // Methods
   @DoNotStrip
   @Keep

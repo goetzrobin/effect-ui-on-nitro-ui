@@ -214,7 +214,7 @@ export interface NGlassView extends NView {
 }
 
 /** The shaders `nitro-shader-view` has built in. */
-export type ShaderName = 'breath' | 'thinking' | 'noise'
+export type ShaderName = 'breath' | 'thinking' | 'noise' | 'sphere' | 'cube' | 'bloom'
 
 /**
  * `nitro-shader-view`'s view: one built-in fragment shader drawn over the
@@ -230,6 +230,12 @@ export interface NShaderView extends NView {
   intensity: number
   /** Stops the shader's clock and any phase easing where they are. */
   paused: boolean
+  /** How many dots `sphere` and `cube` draw. */
+  count: number
+  /** A dot's radius as a share of the view's shorter side. */
+  dotSize: number
+  /** The dot shaders breathe on their own slow cycle and ignore the phase. */
+  idle: boolean
   /** Eases the phase from where it is to `target` over `seconds` on the native side. */
   setPhaseTarget(target: number, seconds: number): void
 }

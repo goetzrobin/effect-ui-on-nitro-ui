@@ -179,6 +179,33 @@ public final class HybridShaderViewSpec_cxx: HybridViewSpec_cxx {
     __implementation.paused = paused
   }
 
+  public final func getCount() -> Double {
+    let value = __implementation.count
+    return value
+  }
+
+  public final func setCount(count: Double) -> Void {
+    __implementation.count = count
+  }
+
+  public final func getDotSize() -> Double {
+    let value = __implementation.dotSize
+    return value
+  }
+
+  public final func setDotSize(dotSize: Double) -> Void {
+    __implementation.dotSize = dotSize
+  }
+
+  public final func getIdle() -> Bool {
+    let value = __implementation.idle
+    return value
+  }
+
+  public final func setIdle(idle: Bool) -> Void {
+    __implementation.idle = idle
+  }
+
   // Methods
 
   public final func setPhaseTarget(target: Double, seconds: Double) -> bridge.Result_void {
