@@ -20,6 +20,7 @@ is no second JavaScript thread and no bridge. A call such as
 | Note search (`nitro-note-index`) | Swift, background thread; results come back on the main thread |
 | Sheets, menus, speech, files, camera (`nitro-system`) | UIKit and AVFoundation on the main thread; speech, file reads and photos finish on background threads and call back on the main thread |
 | Fluid springs (`nitro-fluid`) | Core Animation, in the render server; JavaScript starts and stops them |
+| Chat's scrolling, reply space and composer on the keyboard (`nitro-chat-scroll`) | Swift and UIKit on the main thread, with no JavaScript per frame; JavaScript gets throttled reports |
 
 So any JavaScript that runs long blocks touches, scrolling and drawing. A
 frame is 16.7 ms at 60 Hz and 8.3 ms at 120 Hz.
@@ -268,10 +269,12 @@ returns to it.
   app without it) shows, then the reply streams in word by word as markdown (a heading,
   bold, a numbered list with a nested list, a quote, inline code, a
   link). Send turns into Stop while it comes; Stop ends the reply and the
-  line under it says `Stopped.` Scroll up while a reply streams: the list
-  stays put and Latest appears. Long-press a message: a menu with Select
-  (a border) and Reply (quotes it into the field); without nitro-system,
-  holding it half a second selects it. Mic fills the field as you speak,
+  line under it says `Stopped.` Your sent message slides to the top and
+  the reply fills the space under it; nothing moves while it streams.
+  Scroll up: Latest appears. Drag the list down to pull the keyboard
+  away. Long-press a message: a menu with Select (a border) and Reply
+  (quotes it into the field); without nitro-system, holding it half a
+  second selects it. Mic fills the field as you speak,
   and `+` attaches a file shown as a chip, `Plan.pdf, 1.5 KB`; the sent
   message ends with `Attached: Plan.pdf (1.5 KB)` and the reply starts
   `I have your file Plan.pdf.` The details are in [CHAT.md](CHAT.md).
@@ -288,15 +291,16 @@ bun run test        # every package, from the repository root
 bun run typecheck
 ```
 
-228 tests in `packages/effect-ui-nitro`: the host's operations, components on the fake phone, the list,
+The tests in `packages/effect-ui-nitro` cover the host's operations, components on the fake phone, the list,
 FrameBudget, the shader element, the tracking game's rules, sheets,
 context menus, the camera view, fluid motion, the Chat screen's markdown
 parser and RPC, Chat's links to the shader view, speech, files and the
 context menu, the `chatView` element and the Native chat screen, and every playground screen (Search runs on the note
 index's fake, System on nitro-system's fakes, Fluid on nitro-fluid's).
 More in the other packages: 50 in `nitro-note-index`, 41 in
-`nitro-fluid` (the motion math, the fake and the Effect service), 12 in
-`nitro-system`, 5 in `nitro-shader-view` and 48 in `nitro-chat-view`
+`nitro-fluid` (the motion math, the fake and the Effect service), 19 in
+`nitro-chat-scroll` (the scroll math, the Effect service and the fake),
+12 in `nitro-system`, 5 in `nitro-shader-view` and 48 in `nitro-chat-view`
 (the message wire, and that its Swift and Kotlin read the same keys). The tests were written before the code, or checked by putting a
 defect in the code on purpose and watching them go red.
 
@@ -334,8 +338,9 @@ The ones about timing and touch need a phone to settle:
 - nitro-system (sheets, context menus, speech, documents, camera): none
   of its Swift or Kotlin was compiled. See
   [SYSTEM.md](SYSTEM.md#not-verified).
-- Chat on a phone: the anchor, the keyboard, streaming, and the context
-  menu on a row inside a list cell. See
+- Chat on a phone: the scroll module (none of its Swift was compiled),
+  the keyboard, streaming, and the context menu on a row inside a list
+  cell. See
   [CHAT.md](CHAT.md#what-still-needs-a-device).
 - The playground uses a fixed 54 point top inset instead of the safe area.
 - Android was not built.

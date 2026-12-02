@@ -9,28 +9,32 @@
  *   shader one (`../thinking.ts`) when the app has the shader view, else
  *   the three dots (`thinkingDots.ts`). Then its text is drawn by
  *   `Markdown`, which draws again only the last block as words arrive.
- * - The list keeps the newest message's bottom edge in view while it
- *   follows (`follow.ts`). A finger on the conversation stops that;
- *   sending or Latest starts it again.
+ * - Scrolling is native (`nitro-chat-scroll`, through the `ScrollChat`
+ *   Mount): the list opens at its end; Send pins the sent message to the
+ *   top and leaves room under it for the reply, which grows into that room
+ *   while nothing moves; Latest shows when the end is out of view
+ *   (`follow.ts`).
  * - With nitro-system's context menu (iOS), a long press on a message
  *   opens the menu: Select (or Deselect) and Reply, which quotes the
- *   message into the composer. The menu and the hold timer would both
- *   answer the same long press, so with the menu there is no hold timer.
- *   Without it, holding a message for half a second selects it: it gets a
- *   border, and holding it again lets it go. There is nothing to do with a
+ *   message into the composer. Without it, UIKit's half-second long press
+ *   selects the message: it gets a border, and holding it again lets it
+ *   go. A row has nothing else: no press that begins at once, which would
+ *   take the touch before the list could scroll. There is nothing to do with a
  *   selected message yet: Nitro UI has no pasteboard to copy to.
  * - Mic (nitro-system's Speech): the words fill the field as they are
  *   heard, after anything already typed. The final text stays for the
  *   person to send. A second press stops listening; sending stops it too.
  * - Attach (nitro-system's Documents): the picked file shows as a chip over
  *   the field. Sending adds an attachment line to the message (`rpc.ts`).
- * - The composer sits above the keyboard: the screen's bottom padding is
- *   the keyboard's inset, which Nitro UI reports on every frame while the
- *   keyboard moves.
+ * - The composer rides the keyboard: the scroll module moves its dock
+ *   natively, in step with the keyboard, and pads the list. Where the
+ *   module cannot (Android for now), the screen's bottom padding is the
+ *   keyboard's inset, which Nitro UI reports on every frame.
  */
-import { Command, Subscription, UiSchema } from '@effect/ui'
+import { Command, Mount, Subscription, UiSchema } from '@effect/ui'
 import { Effect, Queue, Schema, Stream } from 'effect'
 import { AsyncResult } from 'effect/reactivity'
+import { ChatScroller } from 'nitro-chat-scroll/effect'
 import { Speech } from 'nitro-system/effect'
 
 import * as Nitro from '../../src/Nitro.ts'
@@ -44,9 +48,6 @@ import { Markdown, MarkdownEvents } from './markdownView.ts'
 import { attachmentLine, type ChatMessage } from './rpc.ts'
 import { thinkingDots } from './thinkingDots.ts'
 
-/** How long a finger rests on a message before it is selected, in ms. */
-export const HOLD_MS = 500
-
 // ROWS
 
 const Row = Schema.Struct({
@@ -58,7 +59,6 @@ const Row = Schema.Struct({
   /** No word yet: show the thinking dots. */
   isWaiting: Schema.Boolean,
   isSelected: Schema.Boolean,
-  isPressed: Schema.Boolean,
   /** A line under the message: why a reply stopped. Empty for none. */
   note: Schema.String,
   /** Draw the thinking indicator with the shader view, not the dots. */
@@ -69,13 +69,12 @@ const Row = Schema.Struct({
 type Row = typeof Row.Type
 
 const RowMessage = UiSchema.TaggedEnum({
-  PressedIn: {},
-  PressedOut: {},
+  Held: {},
   OpenedLink: { href: Schema.String },
   ChoseAction: { action: Schema.String },
 })
 export const RowEvent = UiSchema.TaggedEnum({
-  Touched: { id: Schema.String, isDown: Schema.Boolean },
+  Held: { id: Schema.String },
   OpenedLink: { href: Schema.String },
   Chose: { id: Schema.String, action: Schema.String },
 })
@@ -95,8 +94,7 @@ export const MessageRow = Nitro.component({
 }).make({
   init: () => ({}),
   update: {
-    PressedIn: $ => $.emit(RowEvent.Touched({ id: $.props.item.id, isDown: true })),
-    PressedOut: $ => $.emit(RowEvent.Touched({ id: $.props.item.id, isDown: false })),
+    Held: $ => $.emit(RowEvent.Held({ id: $.props.item.id })),
     OpenedLink: ($, { href }) => $.emit(RowEvent.OpenedLink({ href })),
     ChoseAction: ($, { action }) => $.emit(RowEvent.Chose({ id: $.props.item.id, action })),
   },
@@ -104,14 +102,17 @@ export const MessageRow = Nitro.component({
     const row = h.props.item
     const isUser = row.role === 'user'
     const color = isUser ? Look.PAPER : Look.INK
-    return h.pressable
+    // A row has no press of its own: a recogniser that begins at once would
+    // take the touch before the list could scroll. With the menu, its
+    // interaction is the only one; without it, UIKit's half-second long
+    // press, which fails as soon as the finger moves.
+    const row_ = h.pressable
       .testId(`row-${row.id}`)
       .layout({ paddingHorizontal: 12, paddingVertical: 5, alignItems: isUser ? 'flex-end' : 'stretch', gap: 4 })
-      .on('pressIn', RowMessage.PressedIn())
-      .on('pressOut', RowMessage.PressedOut())
-      .contextMenu(row.hasMenu ? rowActions(row.isSelected) : [])
-      .on('contextAction', ({ id }) => RowMessage.ChoseAction({ action: id }))
-      .children(
+    const held = row.hasMenu
+      ? row_.contextMenu(rowActions(row.isSelected)).on('contextAction', ({ id }) => RowMessage.ChoseAction({ action: id }))
+      : row_.on('longPress', RowMessage.Held())
+    return held.children(
         h.view
           .testId(`bubble-${row.id}`)
           .layout({ paddingHorizontal: 14, paddingVertical: 10, borderWidth: row.isSelected ? 2 : 0, ...(isUser ? { maxWidth: 300 } : {}) })
@@ -120,7 +121,6 @@ export const MessageRow = Nitro.component({
             borderColor: Look.DIM,
             cornerRadius: 18,
             cornerCurve: 'continuous',
-            opacity: row.isPressed ? 0.8 : 1,
           })
           .children(
             isUser
@@ -179,19 +179,18 @@ const Attachment = Schema.Struct({ name: Schema.String, size: Schema.Number, typ
 /** Speech into the field: asking for the microphone, listening, or stopping (the final text is still to come). */
 const Listening = Schema.Literals(['idle', 'asking', 'listening', 'stopping'])
 
-const FollowState = Schema.Struct({ isFollowing: Schema.Boolean, isTouching: Schema.Boolean, turn: Schema.Number })
+const PinState = Schema.Struct({ id: Schema.String, index: Schema.Number, turn: Schema.Number })
+const FollowState = Schema.Struct({ pin: Schema.NullOr(PinState), jumps: Schema.Number, isAtBottom: Schema.Boolean })
 
 const Model = Schema.Struct({
   draft: Schema.String,
   isSending: Schema.Boolean,
   reply: Schema.NullOr(Reply),
   follow: FollowState,
-  /** The row a finger is on, and which touch this is, for the hold timer. */
-  touch: Schema.NullOr(Schema.Struct({ id: Schema.String, n: Schema.Number })),
-  touches: Schema.Number,
-  pressedId: Schema.NullOr(Schema.String),
   selectedId: Schema.NullOr(Schema.String),
   keyboardInset: Schema.Number,
+  /** The scroll module moves the composer for the keyboard, so the screen does not pad for it. */
+  nativeKeyboard: Schema.Boolean,
   /** A line over the composer: why a message was not sent. Empty for none. */
   notice: Schema.String,
   listening: Listening,
@@ -212,11 +211,12 @@ export const ChatMessages = UiSchema.TaggedEnum({
   GotPiece: { replyId: Schema.String, text: Schema.String, isDone: Schema.Boolean },
   FailedReply: { replyId: Schema.String, reason: Schema.String },
   PressedStop: {},
-  TouchedRow: { id: Schema.String, isDown: Schema.Boolean },
   HeldRow: { id: Schema.String },
   PressedLatest: {},
   OpenedLink: { href: Schema.String },
   ChangedKeyboard: { inset: Schema.Number },
+  AttachedScroll: { handlesKeyboard: Schema.Boolean },
+  Scrolled: { isAtBottom: Schema.Boolean },
   ChoseRowAction: { id: Schema.String, action: Schema.String },
   // Speech
   PressedMic: {},
@@ -234,8 +234,6 @@ type ChatMessages = typeof ChatMessages.Type
 export const ChatProps = Schema.Struct({
   /** Space under the composer when the keyboard is down: the phone's bottom safe area. */
   bottomInset: Schema.Number,
-  /** How long a finger rests on a message to select it, in ms. Not used with the context menu. */
-  holdMs: Schema.Number,
   /** How the phone draws the `shader` element. `none` (the default) shows the thinking dots. */
   shaderSupport: Schema.optional(ShaderSupport),
   /** Whether nitro-system's context menu is in the app. Default false: holding selects. */
@@ -264,7 +262,6 @@ export const rowsOf = (history: ReadonlyArray<ChatMessage>, model: Model, option
     isStreaming: false,
     isWaiting: false,
     isSelected: model.selectedId === message.id,
-    isPressed: model.pressedId === message.id,
     note: reply !== null && reply.replyId === message.id ? noteOf(reply) : '',
   }))
   if (reply !== null && !history.some(message => message.id === reply.replyId)) {
@@ -276,7 +273,6 @@ export const rowsOf = (history: ReadonlyArray<ChatMessage>, model: Model, option
       isStreaming: isStreaming(reply),
       isWaiting: reply.status === 'waiting',
       isSelected: model.selectedId === reply.replyId,
-      isPressed: model.pressedId === reply.replyId,
       note: noteOf(reply),
     })
   }
@@ -300,12 +296,6 @@ const keyboard = Subscription.make('Chat/keyboard', [], () =>
     }),
   ),
 )
-
-/** Selects the row once the finger has rested on it for `ms`. A new touch is a new timer. */
-const holdTimer = (touch: { readonly id: string; readonly n: number }, ms: number) =>
-  Subscription.make('Chat/hold', [touch.n], () =>
-    Stream.fromEffect(Effect.as(Effect.sleep(ms), ChatMessages.HeldRow({ id: touch.id }))),
-  )
 
 /** One speech session per press of Mic. Taking it off (Send, leaving the screen) cancels it. */
 const listening = (run: number) =>
@@ -332,6 +322,61 @@ export const quoted = (text: string): string =>
 
 const usesShader = (support: typeof ShaderSupport.Type | undefined): boolean => support !== undefined && support !== 'none'
 
+/** The node with this testID under `node`, itself included. */
+const findNode = (node: Nitro.Node, id: string): Nitro.Node | undefined => {
+  if (node.testID === id) return node
+  for (const child of node.children) {
+    const found = findNode(child, id)
+    if (found !== undefined) return found
+  }
+  return undefined
+}
+
+/**
+ * Hands the list and the composer's dock to the scroll module
+ * (`nitro-chat-scroll`) for as long as the screen is there. A new pin in the
+ * args scrolls that message to the top; a new jump scrolls to the end. The
+ * module's reports come back as `Scrolled`, only when `isAtBottom` changes,
+ * so scrolling draws nothing.
+ */
+const ScrollChat = Mount.makeStream(
+  'Chat/scroll',
+  { args: { pin: Schema.NullOr(PinState), jumps: Schema.Number } },
+  (node: Nitro.Node, first, changes) =>
+    Stream.unwrap(
+      Effect.gen(function* () {
+        const host = yield* Nitro.Host
+        const scroller = yield* ChatScroller
+        const list = findNode(node, 'chat-list')
+        const dock = findNode(node, 'chat-dock')
+        const listView = list === undefined ? undefined : host.viewOf(list)
+        const dockView = dock === undefined ? undefined : host.viewOf(dock)
+        if (listView === undefined || dockView === undefined) return Stream.empty
+        const handle = yield* scroller.attach(listView, dockView)
+        let before: Pick<Follow.Follow, 'pin' | 'jumps'> = first
+        const commands = changes.pipe(
+          Stream.mapEffect(args =>
+            Effect.gen(function* () {
+              const { pin, jump } = Follow.commandsBetween(before, args)
+              before = args
+              if (pin !== undefined) yield* handle.pin(pin.id, pin.index)
+              if (jump) yield* handle.scrollToBottom(true)
+            }),
+          ),
+          Stream.drain,
+        )
+        const reports = handle.changes.pipe(
+          Stream.map(state => state.isAtBottom),
+          Stream.changes,
+          Stream.map(isAtBottom => ChatMessages.Scrolled({ isAtBottom })),
+        )
+        return Stream.make(ChatMessages.AttachedScroll({ handlesKeyboard: scroller.handlesKeyboard })).pipe(
+          Stream.concat(Stream.merge(reports, commands)),
+        )
+      }),
+    ),
+)
+
 const streamReply = (replyId: string) =>
   StreamReply.make({ replyId }).pipe(
     Command.match({
@@ -354,11 +399,9 @@ export const Chat = Nitro.component({
     isSending: false,
     reply: null,
     follow: Follow.initial,
-    touch: null,
-    touches: 0,
-    pressedId: null,
     selectedId: null,
     keyboardInset: 0,
+    nativeKeyboard: false,
     notice: '',
     listening: 'idle' as const,
     listenRun: 0,
@@ -375,6 +418,8 @@ export const Chat = Nitro.component({
       if (text === '' || $.model.isSending || isStreaming($.model.reply) || !AsyncResult.isSuccess(history)) return $.model
       // The history grows by one with every message sent, so its length makes a new id.
       const id = `user-${history.value.length}`
+      // Its row comes after every row there is now.
+      const index = rowsOf(history.value, $.model).length
       // Listening stops with the send: its Subscription goes, which cancels the session.
       return $.evolve({
         draft: '',
@@ -382,7 +427,7 @@ export const Chat = Nitro.component({
         listening: 'idle' as const,
         isSending: true,
         notice: '',
-        follow: Follow.resumed,
+        follow: follow => Follow.sent(follow, id, index),
       }).run(
         SendChat.make({ id, text }).pipe(
           Command.match({
@@ -414,19 +459,11 @@ export const Chat = Nitro.component({
       if (reply === null || !isStreaming(reply)) return $.model
       return $.evolve({ reply: { ...reply, status: 'stopped' as const } }).run(Command.interrupt(StreamReply))
     },
-    TouchedRow: ($, { id, isDown }) =>
-      isDown
-        ? $.evolve({
-            follow: Follow.touched,
-            // With the context menu, the long press is the menu's: no hold timer.
-            touch: $.props.hasContextMenu === true ? null : { id, n: $.model.touches + 1 },
-            touches: n => n + 1,
-            pressedId: id,
-          })
-        : $.evolve({ follow: Follow.released, touch: null, pressedId: null }),
-    HeldRow: ($, { id }) =>
-      $.model.touch?.id !== id ? $.model : $.evolve({ selectedId: selected => (selected === id ? null : id), touch: null }),
-    PressedLatest: $ => $.evolve({ follow: Follow.resumed }),
+    HeldRow: ($, { id }) => $.evolve({ selectedId: selected => (selected === id ? null : id) }),
+    PressedLatest: $ => $.evolve({ follow: Follow.jumped }),
+    AttachedScroll: ($, { handlesKeyboard }) => $.evolve({ nativeKeyboard: handlesKeyboard }),
+    Scrolled: ($, { isAtBottom }) =>
+      isAtBottom === $.model.follow.isAtBottom ? $.model : $.evolve({ follow: follow => Follow.scrolled(follow, isAtBottom) }),
     OpenedLink: ($, { href }) => $.run(OpenLink.make({ href }).pipe(Command.asNoop)),
     ChangedKeyboard: ($, { inset }) => (inset === $.model.keyboardInset ? $.model : $.evolve({ keyboardInset: inset })),
     ChoseRowAction: ($, { id, action }) => {
@@ -479,56 +516,56 @@ export const Chat = Nitro.component({
     PickFailed: ($, { message }) => $.evolve({ notice: () => message }),
     PressedRemoveAttachment: $ => $.evolve({ attachment: null }),
   },
-  subscriptions: ({ model, props }) => [
-    keyboard,
-    model.touch !== null && holdTimer(model.touch, props.holdMs),
+  subscriptions: ({ model }) => [
+    !model.nativeKeyboard && keyboard,
     (model.listening === 'listening' || model.listening === 'stopping') && listening(model.listenRun),
   ],
   view: (h, model) => {
     const history = h.queries.history
     const options = { shader: usesShader(h.props.shaderSupport), hasMenu: h.props.hasContextMenu === true }
     const rows = stableRows(AsyncResult.isSuccess(history) ? rowsOf(history.value, model, options) : [])
-    const newest = rows[rows.length - 1]?.id
     const streaming = isStreaming(model.reply)
     const canSend = (model.draft.trim() !== '' || model.attachment !== null) && !model.isSending && AsyncResult.isSuccess(history)
     const isListening = model.listening === 'listening' || model.listening === 'stopping'
     const notice = isListening ? 'Listening. Press Mic again to stop.' : model.notice
-    const conversation = AsyncResult.isSuccess(history)
-      ? rows.length === 0
-        ? h.view
-            .layout({ flex: 1, justifyContent: 'center', alignItems: 'center', padding: 32 })
-            .children(h.text.testId('chat-empty').style({ ...Look.small, textAlign: 'center' }).children('Ask about training, recovery or the week ahead.'))
-        : h.list
-            .testId('chat-list')
-            .rows({ items: rows, key: row => row.id, row: MessageRow, estimatedHeight: 80 })
-            .set({ anchor: Follow.anchorOf(model.follow, newest) })
-            .on('rowEvent', event => {
-              const tagged = event as typeof RowEvent.Type
-              switch (tagged._tag) {
-                case 'Touched':
-                  return ChatMessages.TouchedRow({ id: tagged.id, isDown: tagged.isDown })
-                case 'Chose':
-                  return ChatMessages.ChoseRowAction({ id: tagged.id, action: tagged.action })
-                default:
-                  return ChatMessages.OpenedLink({ href: tagged.href })
-              }
-            })
-      : h.view
-          .layout({ flex: 1, justifyContent: 'center', alignItems: 'center' })
-          .children(
-            h.text
-              .testId('chat-status')
-              .style(Look.small)
-              .children(AsyncResult.isFailure(history) ? 'The chat could not be loaded.' : 'Loading the chat'),
-          )
+    // The list is always there, so the scroll module keeps hold of the same
+    // one; with no rows it takes no room and a line says why.
+    const status = rows.length > 0
+      ? undefined
+      : AsyncResult.isSuccess(history)
+        ? h.text.testId('chat-empty').style({ ...Look.small, textAlign: 'center' }).children('Ask about training, recovery or the week ahead.')
+        : h.text
+            .testId('chat-status')
+            .style(Look.small)
+            .children(AsyncResult.isFailure(history) ? 'The chat could not be loaded.' : 'Loading the chat')
     return h.view
       .testId('chat')
-      .layout({ flex: 1, paddingBottom: h.props.bottomInset + model.keyboardInset })
+      .layout({ flex: 1, paddingBottom: h.props.bottomInset + (model.nativeKeyboard ? 0 : model.keyboardInset) })
+      .onMount(ScrollChat({ pin: model.follow.pin, jumps: model.follow.jumps }))
       .children(
-        conversation,
-        h.view.layout({ paddingHorizontal: 12, gap: 6 }).children(
-          !model.follow.isFollowing &&
-            rows.length > 0 &&
+        h.list
+          .testId('chat-list')
+          .layout({ flex: rows.length > 0 ? 1 : 0 })
+          .rows({ items: rows, key: row => row.id, row: MessageRow, estimatedHeight: 80 })
+          .on('rowEvent', event => {
+            const tagged = event as typeof RowEvent.Type
+            switch (tagged._tag) {
+              case 'Held':
+                return ChatMessages.HeldRow({ id: tagged.id })
+              case 'Chose':
+                return ChatMessages.ChoseRowAction({ id: tagged.id, action: tagged.action })
+              default:
+                return ChatMessages.OpenedLink({ href: tagged.href })
+            }
+          }),
+        // Always there, empty and 0 tall beside rows: a child that comes and
+        // goes would shift the dock to another native view.
+        h.view
+          .layout(status === undefined ? { height: 0 } : { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 32 })
+          .children(status),
+        // The dock: the scroll module moves it up with the keyboard.
+        h.view.testId('chat-dock').layout({ paddingHorizontal: 12, gap: 6 }).children(
+          Follow.showsLatest(model.follow, rows.length) &&
             h.view.layout({ alignItems: 'center' }).children(
               h.pressable
                 .testId('chat-latest')

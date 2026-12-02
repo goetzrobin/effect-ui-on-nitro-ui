@@ -11,7 +11,7 @@ import { Schema } from 'effect'
 
 import * as Nitro from '../src/Nitro.ts'
 import { Breathing, ShaderSupport } from './breathing.ts'
-import { Chat, HOLD_MS } from './chat/chat.ts'
+import { Chat } from './chat/chat.ts'
 import { NativeChat } from './chat/nativeChat.ts'
 import { Counter } from './counter.ts'
 import { Fluid } from './fluid.ts'
@@ -127,7 +127,6 @@ export const App = Nitro.component({
           return Chat(h, {
             props: {
               bottomInset: h.props.bottomInset ?? 0,
-              holdMs: HOLD_MS,
               shaderSupport: h.props.shaderSupport,
               hasContextMenu: h.props.hasContextMenus ?? false,
             },

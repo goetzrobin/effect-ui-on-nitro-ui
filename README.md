@@ -65,6 +65,7 @@ packages/nitro-note-index   a native module: search in Swift (or Kotlin), off th
 packages/nitro-shader-view  a native view: built-in shaders drawn on the GPU every frame
 packages/nitro-system       a native module: sheets, context menus, speech, documents, camera
 packages/nitro-fluid        a native module: springs that keep the finger's speed, 3D turns
+packages/nitro-chat-scroll  a native module: Chat's scrolling, reply space and keyboard
 ```
 
 Nitro UI was built for React, so its own host is React's reconciler. We
@@ -360,8 +361,8 @@ bun run native    # once: makes ios/ and android/ from Nitro UI's templates
 ```
 
 `bun run native` ends with `Prepared EuiNitro: resolved framework sources
-and 5 app modules.` The five modules are the note index, Liquid Glass,
-the shader view, nitro-system and nitro-fluid.
+and 7 app modules.` The six modules are the note index, Liquid Glass,
+the shader view, nitro-system, nitro-fluid and nitro-chat-scroll.
 
 `bun run native` also adds the microphone, speech, camera and photo
 privacy strings to `ios/NitroUI/Info.plist`; see
@@ -454,12 +455,12 @@ applies it on `bun install`.
 
 ### Status
 
-The first seven screens (Counter to Glass) have run on the iOS
-simulator. Everything added since, Chat, Fluid, Breathing, Tracking,
-System, Shaders and Native chat, and the links between them, has only run
-on the fake phone in Node and in the smoke run. None of the Swift, Kotlin,
-Metal or AGSL in `nitro-shader-view`, `nitro-system`, `nitro-fluid` and
-`nitro-chat-view` has been compiled yet. Not yet run on a phone. Android was not built. The Static
+The whole app has built and run on the iOS simulator, including the Swift in
+`nitro-shader-view`, `nitro-system` and `nitro-fluid` (one microphone crash
+on the simulator was fixed). The Swift in `nitro-chat-view` and
+`nitro-chat-scroll` has not been compiled yet. Everything has also run on the
+fake phone in Node and in the smoke run. Not yet run on a phone. Android was
+not built. The Static
 Hermes switch has only been checked on Linux: the split and the C output,
 not a device. [docs/MORNING.md](docs/MORNING.md) has the steps for the
 first build on a Mac and what to report. Per screen:

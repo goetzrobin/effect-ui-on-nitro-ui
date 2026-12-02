@@ -46,8 +46,9 @@ the specs take Nitro UI's `View` and `ViewController` and `CameraView`
 extends `View`. The generated bindings are checked in;
 `cd packages/nitro-system && bun run specs` makes them again.
 
-`nitro-ui prepare` reports five app modules on `feat/all`: the note
-index, Liquid Glass, the shader view, nitro-system and nitro-fluid; three
+`nitro-ui prepare` reports six app modules with Chat's scrolling: the
+note index, Liquid Glass, the shader view, nitro-system, nitro-fluid and
+nitro-chat-scroll; three
 on the System branch alone. This was checked on Linux, where prepare runs
 Nitrogen and links the Swift package without building it.
 

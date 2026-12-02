@@ -5,6 +5,7 @@
  */
 import { Effect, Layer } from 'effect'
 import { Camera, Documents, Speech, TestDocuments, TestSpeech } from 'nitro-system/effect'
+import { ChatScroller } from 'nitro-chat-scroll/effect'
 import { describe, expect, it } from 'vitest'
 
 import { App } from '../playground/app.ts'
@@ -19,8 +20,6 @@ import { makeFakePhone } from '../src/testing/FakeNitro.ts'
 import * as NitroTest from '../src/testing/NitroTest.ts'
 
 const run = <A>(effect: Effect.Effect<A, never, any>): Promise<A> => Effect.runPromise(Effect.scoped(effect) as Effect.Effect<A>)
-
-const HOLD_MS = 30
 
 const HISTORY: ReadonlyArray<ChatMessage> = [
   { id: 'u0', role: 'user', text: 'How long should I rest?' },
@@ -38,11 +37,10 @@ const mountChat = (options: MountOptions = {}) =>
     const { shaderSupport, hasContextMenu, ...serverOptions } = options
     const server = fakeServer({ firstWordMs: 0, wordMs: [0, 0], ...serverOptions })
     const system = SystemCommands.pipe(Layer.provideMerge(Layer.mergeAll(Speech.Test, Documents.Test, Camera.Test)))
-    const services = Layer.mergeAll(ChatServices.pipe(Layer.provideMerge(ChatClient.inProcess(server.layer))), system)
+    const services = Layer.mergeAll(ChatServices.pipe(Layer.provideMerge(ChatClient.inProcess(server.layer))), system, ChatScroller.Test)
     const context = yield* Layer.build(services)
     const app = yield* NitroTest.mount(Chat, {
       bottomInset: 34,
-      holdMs: HOLD_MS,
       ...(shaderSupport === undefined ? {} : { shaderSupport }),
       ...(hasContextMenu === undefined ? {} : { hasContextMenu }),
     }).pipe(Effect.provideContext(context as never))
@@ -108,6 +106,7 @@ describe('the thinking indicator in Chat', () => {
         const services = Layer.mergeAll(
           FrameBudget.layer(phone, { budgetMs: 6 }),
           ChatServices.pipe(Layer.provideMerge(ChatClient.inProcess(server.layer))),
+          ChatScroller.Test,
         )
         const context = yield* Layer.build(services)
         const app = yield* NitroTest.mount(
@@ -265,18 +264,11 @@ describe('the context menu on a message', () => {
       }),
     ))
 
-  it('with the menu, holding a message does not also select it', () =>
+  it('with the menu, a row has no recogniser of its own, so a drag that starts on it scrolls the list', () =>
     run(
       Effect.gen(function* () {
         const { app } = yield* mountChat({ history: HISTORY, hasContextMenu: true })
-        const row = app.view('row-u0')
-        app.phone.touch(row, 'down')
-        yield* app.settle
-        yield* wait(HOLD_MS * 3)
-        yield* app.settle
-        app.phone.touch(row, 'up')
-        yield* app.settle
-        expect(app.view('bubble-u0').borderWidth).toBe(0)
+        for (const id of ['row-u0', 'row-a0']) expect(app.view(id).recognizers.map(each => each.kind)).toEqual([])
       }),
     ))
 
@@ -285,10 +277,7 @@ describe('the context menu on a message', () => {
       Effect.gen(function* () {
         const { app } = yield* mountChat({ history: HISTORY })
         expect(app.view('row-u0').menu).toBeUndefined()
-        const row = app.view('row-u0')
-        app.phone.touch(row, 'down')
-        yield* app.settle
-        yield* wait(HOLD_MS * 3)
+        app.phone.hold(app.view('row-u0'))
         yield* app.settle
         expect(app.view('bubble-u0').borderWidth).toBe(2)
       }),
