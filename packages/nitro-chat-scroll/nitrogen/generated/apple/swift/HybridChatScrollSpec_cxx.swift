@@ -149,6 +149,15 @@ public final class HybridChatScrollSpec_cxx {
     }
   }
 
+  public final func lift(view: HybridViewSpec_cxx) -> bridge.Result_void {
+    do {
+      try __implementation.lift(view: view.getHybridViewSpec())
+      return bridge.Result_void.withValue()
+    } catch {
+      return bridge.Result_void.withError(error.toCpp())
+    }
+  }
+
   public final func detach() -> bridge.Result_void {
     do {
       try __implementation.detach()

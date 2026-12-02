@@ -68,7 +68,14 @@ export interface ChatScrollApi<V = object> {
    * A second `attach` lets go of the first.
    */
   attach(list: V, dock: V, options: ChatScrollOptions, onChange: (state: ChatScrollState) => void): void
-  /** Lets go of the list and the composer, and puts the composer back. */
+  /**
+   * A view over the list, such as the Latest button, that moves up with the
+   * dock for the keyboard, by the same transform, so it stays over the
+   * composer. Not in the dock, so it takes no room from the list and gets
+   * touches where it is. Call after `attach`; `detach` lets go of it too.
+   */
+  lift(view: V): void
+  /** Lets go of the list, the composer and the lifted view, and puts them back. */
   detach(): void
   /**
    * Scrolls the message with this id to the top of the list with a smooth

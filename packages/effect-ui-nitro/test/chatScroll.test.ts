@@ -12,7 +12,7 @@ import { Chat } from '../playground/chat/chat.ts'
 import { ChatServices } from '../playground/chat/data.ts'
 import { ChatClient, type ChatMessage } from '../playground/chat/rpc.ts'
 import { type FakeOptions, fakeServer } from '../playground/chat/server.ts'
-import { fakeLayout } from '../src/testing/FakeLayout.ts'
+import { type FakeLayoutNode, fakeLayout } from '../src/testing/FakeLayout.ts'
 import type { FakeView } from '../src/testing/FakeNitro.ts'
 import * as NitroTest from '../src/testing/NitroTest.ts'
 
@@ -57,6 +57,18 @@ const send = (app: NitroTest.Mounted<any, any>, text: string) =>
 
 const lastRowId = (app: NitroTest.Mounted<any, any>) => app.view('chat-list').snapshot.at(-1)!.id
 
+/** Latest shows: opaque and taking touches. Hidden, it is still in the tree, see-through and untouchable. */
+const latestShows = (app: NitroTest.Mounted<any, any>): boolean => {
+  const latest = app.view('chat-latest')
+  return latest.opacity === 1 && latest.isUserInteractionEnabled
+}
+
+/** The screen's layout nodes and every value the engine has for each. If this is the same, nothing moved the list. */
+const layoutOf = (view: FakeView): string => {
+  const walk = (node: FakeLayoutNode): unknown => ({ values: node.values, children: node.children.map(walk) })
+  return JSON.stringify(walk(fakeLayout().node(view.layoutNodePtr)))
+}
+
 describe('opening a conversation', () => {
   it('hands the list and the composer dock to the scroll module, and starts at the end', () =>
     run(
@@ -67,7 +79,7 @@ describe('opening a conversation', () => {
         expect(scroll.offset).toBe(200)
         // Put there, not scrolled to: nothing to see moving.
         expect(scroll.scrolls).toEqual([])
-        expect(app.has('chat-latest')).toBe(false)
+        expect(latestShows(app)).toBe(false)
       }),
     ))
 
@@ -76,7 +88,7 @@ describe('opening a conversation', () => {
       Effect.gen(function* () {
         const { scroll } = yield* Effect.scoped(mountChat({ history: HISTORY }))
         expect(scroll.isAttached).toBe(false)
-        expect(scroll.log).toEqual(['attach', 'detach'])
+        expect(scroll.log).toEqual(['attach', 'lift', 'detach'])
       }),
     ))
 })
@@ -138,14 +150,14 @@ describe('sending', () => {
         expect(app.has('composer-send')).toBe(true)
         // The last word may have come after the last turn of the loop.
         expect(server.stats.words).toBe(6)
-        scroll.heights.set(lastRowId(app), 600)
+        scroll.heights.set(lastRowId(app), 700)
         scroll.layout()
         yield* app.settle
         expect(scroll.scrolls.map(each => each.why)).toEqual(['pin'])
         expect(scroll.offset).toBe(792)
-        // 800 + 80 + 600 of reply ends past 792 + 600.
+        // 800 + 80 + 700 of reply ends 188 past 792 + 600: more than the 120 that shows Latest.
         expect(scroll.state.isAtBottom).toBe(false)
-        expect(app.has('chat-latest')).toBe(true)
+        expect(latestShows(app)).toBe(true)
       }),
     ))
 })
@@ -155,15 +167,15 @@ describe('Latest', () => {
     run(
       Effect.gen(function* () {
         const { app, scroll } = yield* mountChat({ history: HISTORY })
-        expect(app.has('chat-latest')).toBe(false)
+        expect(latestShows(app)).toBe(false)
         scroll.drag(0)
         scroll.endDrag()
         yield* app.settle
-        expect(app.has('chat-latest')).toBe(true)
+        expect(latestShows(app)).toBe(true)
         yield* app.press('chat-latest')
         expect(scroll.scrolls).toEqual([{ to: 200, animated: true, why: 'bottom' }])
         yield* app.settle
-        expect(app.has('chat-latest')).toBe(false)
+        expect(latestShows(app)).toBe(false)
       }),
     ))
 
@@ -173,10 +185,89 @@ describe('Latest', () => {
         const { app, scroll } = yield* mountChat({ history: HISTORY })
         scroll.drag(0)
         yield* app.settle
-        expect(app.has('chat-latest')).toBe(true)
+        expect(latestShows(app)).toBe(true)
         scroll.drag(190)
         yield* app.settle
-        expect(app.has('chat-latest')).toBe(false)
+        expect(latestShows(app)).toBe(false)
+      }),
+    ))
+})
+
+describe('Latest never moves the list', () => {
+  it('is always there, over the list and out of its flow: it fades in and out, and the layout stays the same', () =>
+    run(
+      Effect.gen(function* () {
+        const { app, scroll } = yield* mountChat({ history: HISTORY })
+        const latest = app.view('chat-latest')
+        const before = layoutOf(app.view('chat'))
+        expect(latestShows(app)).toBe(false)
+        expect(latest.isUserInteractionEnabled).toBe(false)
+        // It rides the keyboard with the dock, though it is not in the dock.
+        expect(scroll.lifted).toBe(latest)
+        scroll.drag(0)
+        scroll.endDrag()
+        yield* app.settle
+        expect(latestShows(app)).toBe(true)
+        expect(latest.animations.length).toBe(1)
+        expect(app.view('chat-latest')).toBe(latest)
+        expect(layoutOf(app.view('chat'))).toBe(before)
+        yield* app.press('chat-latest')
+        yield* app.settle
+        expect(latestShows(app)).toBe(false)
+        expect(latest.animations.length).toBe(2)
+        expect(app.view('chat-latest')).toBe(latest)
+        expect(layoutOf(app.view('chat'))).toBe(before)
+      }),
+    ))
+
+  it('stays hidden after Send, on the way to the message and while the space under it shows', () =>
+    run(
+      Effect.gen(function* () {
+        const { app, scroll } = yield* mountChat({ history: HISTORY, firstWordMs: 10_000 })
+        scroll.holdsAnimatedScrolls = true
+        // A tall message: until the pin's scroll lands, the end is far below the view.
+        scroll.heights.set('user-10', 300)
+        const seen: Array<boolean> = []
+        yield* send(app, 'Next')
+        yield* app.settle
+        seen.push(latestShows(app))
+        scroll.layout()
+        yield* app.settle
+        expect(scroll.inFlight).toBe(972)
+        expect(scroll.state.isAtBottom).toBe(false)
+        seen.push(latestShows(app))
+        scroll.land()
+        yield* app.settle
+        seen.push(latestShows(app))
+        const reply = lastRowId(app)
+        expect(reply.startsWith('reply-')).toBe(true)
+        for (const height of [80, 200, 300]) {
+          scroll.heights.set(reply, height)
+          scroll.layout()
+          yield* app.settle
+          expect(scroll.space).toBeGreaterThan(0)
+          seen.push(latestShows(app))
+        }
+        expect(seen).toEqual([false, false, false, false, false, false])
+      }),
+    ))
+
+  it('shows past 120 points from the end and hides within 40, so it does not flicker in between', () =>
+    run(
+      Effect.gen(function* () {
+        const { app, scroll } = yield* mountChat({ history: HISTORY })
+        // At the end the offset is 200, so the end is 200 - offset below the view.
+        const at = (below: number) =>
+          Effect.gen(function* () {
+            scroll.drag(200 - below)
+            yield* app.settle
+            return latestShows(app)
+          })
+        const seen: Array<boolean> = []
+        for (const below of [60, 100, 110, 80, 130, 110, 50, 100, 60, 115, 30, 50, 110, 70]) seen.push(yield* at(below))
+        expect(seen).toEqual([false, false, false, false, true, true, true, true, true, true, false, false, false, false])
+        // Two fades in all: one in, one out.
+        expect(app.view('chat-latest').animations.length).toBe(2)
       }),
     ))
 })
@@ -199,7 +290,7 @@ describe('the keyboard', () => {
         expect(scroll.bottomInset).toBe(300)
         // What was at the bottom (the end, at 800) is still at the bottom: 500 + (600 - 300).
         expect(scroll.offset).toBe(500)
-        expect(app.has('chat-latest')).toBe(false)
+        expect(latestShows(app)).toBe(false)
       }),
     ))
 

@@ -29,6 +29,8 @@ class HybridChatScroll : HybridChatScrollSpec() {
     onChange: Callback<(state: ChatScrollState) -> Unit>,
   ) {}
 
+  override fun lift(view: HybridViewSpec) {}
+
   override fun detach() {}
 
   override fun pin(itemId: String, index: Double) {}

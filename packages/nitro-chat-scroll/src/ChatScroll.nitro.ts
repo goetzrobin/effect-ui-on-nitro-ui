@@ -21,6 +21,7 @@ export declare class ChatScroll extends HybridObject {
   readonly handlesKeyboard: boolean
   readonly state: ChatScrollState
   attach(list: View, dock: View, options: ChatScrollOptions, onChange: (state: ChatScrollState) => void): void
+  lift(view: View): void
   detach(): void
   pin(itemId: string, index: number): void
   scrollToBottom(animated: boolean): void

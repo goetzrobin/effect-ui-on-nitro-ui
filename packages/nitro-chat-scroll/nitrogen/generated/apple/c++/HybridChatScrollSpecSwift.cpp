@@ -37,6 +37,13 @@ namespace margelo::nitro::chatscroll {
     }
   }
 
+  void HybridChatScrollSpecSwift::lift(const ::NitroUIRenderer::HybridViewSpec_cxx& view) {
+    auto __result = _swiftPart.lift(view);
+    if (__result.hasError()) [[unlikely]] {
+      std::rethrow_exception(__result.error());
+    }
+  }
+
   void HybridChatScrollSpecSwift::detach() {
     auto __result = _swiftPart.detach();
     if (__result.hasError()) [[unlikely]] {
@@ -73,6 +80,7 @@ namespace margelo::nitro::chatscroll {
       clazz.registerHybridProperty("handlesKeyboard", &HybridChatScrollSpecSwift::getHandlesKeyboard);
       clazz.registerHybridProperty("state", &HybridChatScrollSpecSwift::getState);
       clazz.registerHybridMethod("attach", &HybridChatScrollSpecSwift::attach);
+      clazz.registerHybridMethod("lift", &HybridChatScrollSpecSwift::lift);
       clazz.registerHybridMethod("detach", &HybridChatScrollSpecSwift::detach);
       clazz.registerHybridMethod("pin", &HybridChatScrollSpecSwift::pin);
       clazz.registerHybridMethod("scrollToBottom", &HybridChatScrollSpecSwift::scrollToBottom);

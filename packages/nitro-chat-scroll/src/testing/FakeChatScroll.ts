@@ -10,7 +10,9 @@
  *   would lay the list out (after a snapshot, a row growing), and plays the
  *   person with `drag`, `endDrag` and `keyboard`.
  * - Animated scrolls land at once; `scrolls` keeps each one, and whether it
- *   was animated, so a test can tell a smooth scroll from a jump.
+ *   was animated, so a test can tell a smooth scroll from a jump. With
+ *   `holdsAnimatedScrolls`, an animated scroll is under way until `land()`,
+ *   as on the phone, where reports come while it moves. A drag stops it.
  * - Reports go to `onChange` at once, on every `layout()`, `drag`,
  *   `endDrag`, `keyboard` and `scrollToBottom`; the throttle is the phone's
  *   business.
@@ -47,10 +49,16 @@ export class FakeChatScroll<V extends object = object> implements ChatScrollApi<
   space = 0
   isDragging = false
   isHoldingBottom = false
-  /** The dock's move up for the keyboard, as the transform the phone would set. */
+  /** The dock's move up for the keyboard, as the transform the phone would set. The lifted view moves with it. */
   dockLift = 0
+  /** Animated scrolls wait for `land()`. Default false: they land at once. */
+  holdsAnimatedScrolls = false
+  /** Where an animated scroll under way will land. */
+  inFlight: number | undefined
   list: V | undefined
   dock: V | undefined
+  /** The view over the list that moves up with the dock (`lift`). */
+  lifted: V | undefined
   pinned: { readonly id: string; readonly index: number } | undefined
   #options: ChatScrollOptions | undefined
   #onChange: ((state: ChatScrollState) => void) | undefined
@@ -112,6 +120,8 @@ export class FakeChatScroll<V extends object = object> implements ChatScrollApi<
     this.log.push('detach')
     this.list = undefined
     this.dock = undefined
+    this.lifted = undefined
+    this.inFlight = undefined
     this.#onChange = undefined
     this.pinned = undefined
     this.space = 0
@@ -124,6 +134,12 @@ export class FakeChatScroll<V extends object = object> implements ChatScrollApi<
     this.pinned = { id: itemId, index }
     this.isHoldingBottom = false
     this.#waitingPin = true
+  }
+
+  lift(view: V): void {
+    if (!this.isAttached) return
+    this.log.push('lift')
+    this.lifted = view
   }
 
   scrollToBottom(animated: boolean): void {
@@ -153,9 +169,18 @@ export class FakeChatScroll<V extends object = object> implements ChatScrollApi<
     this.#report()
   }
 
-  /** A finger drags the list to `offset` (clamped as UIKit bounces back). */
+  /** The animated scroll under way lands. */
+  land(): void {
+    if (!this.isAttached || this.inFlight === undefined) return
+    this.offset = this.inFlight
+    this.inFlight = undefined
+    this.#report()
+  }
+
+  /** A finger drags the list to `offset` (clamped as UIKit bounces back). A scroll under way stops. */
   drag(offset: number): void {
     if (!this.isAttached) return
+    this.inFlight = undefined
     this.isDragging = true
     this.isHoldingBottom = false
     this.offset = Math.min(maxOffset(this.contentHeight, this.space, this.viewport), Math.max(0, offset))
@@ -219,7 +244,8 @@ export class FakeChatScroll<V extends object = object> implements ChatScrollApi<
   #scrollTo(to: number, animated: boolean, why: FakeScroll['why']): void {
     this.scrolls.push({ to, animated, why })
     this.log.push(`scroll ${why} to ${to}${animated ? ', animated' : ''}`)
-    this.offset = to
+    if (animated && this.holdsAnimatedScrolls) this.inFlight = to
+    else this.offset = to
   }
 
   #report(): void {

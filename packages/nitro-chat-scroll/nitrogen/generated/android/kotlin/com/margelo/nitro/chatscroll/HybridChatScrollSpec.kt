@@ -44,6 +44,10 @@ abstract class HybridChatScrollSpec: HybridObject() {
 
   @DoNotStrip
   @Keep
+  abstract fun lift(view: com.margelo.nitro.renderer.HybridViewSpec): Unit
+
+  @DoNotStrip
+  @Keep
   abstract fun detach(): Unit
 
   @DoNotStrip

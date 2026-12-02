@@ -25,7 +25,9 @@ import * as Nitro from '../../src/Nitro.ts'
 import * as Look from '../look.ts'
 import { type Block, type Run, type State, advance, start } from './markdown.ts'
 
-const BODY: Nitro.TextLook = { fontSize: 16, lineHeight: 22, color: Look.INK }
+/** The line height of a paragraph. */
+export const BODY_LINE = 22
+const BODY: Nitro.TextLook = { fontSize: 16, lineHeight: BODY_LINE, color: Look.INK }
 const HEADINGS: Record<number, Nitro.TextLook> = {
   1: { fontSize: 22, lineHeight: 28, fontWeight: 'bold', color: Look.INK },
   2: { fontSize: 19, lineHeight: 25, fontWeight: 'semibold', color: Look.INK },

@@ -78,6 +78,7 @@ namespace margelo::nitro::chatscroll {
   public:
     // Methods
     void attach(const jni::local_ref<margelo::nitro::renderer::JHybridViewSpecJavaPart>& list, const jni::local_ref<margelo::nitro::renderer::JHybridViewSpecJavaPart>& dock, const jni::local_ref<JChatScrollOptions>& options, const jni::local_ref<JCallback<margelo::nitro::chatscroll::JCallback_void_ChatScrollState::JavaPart>>& onChange);
+    void lift(const jni::local_ref<margelo::nitro::renderer::JHybridViewSpecJavaPart>& view);
     void detach();
     void pin(const jni::local_ref<jni::JString>& itemId, jdouble index);
     void scrollToBottom(jboolean animated);
