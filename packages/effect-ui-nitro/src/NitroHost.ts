@@ -55,6 +55,7 @@ import { processColor } from './color.ts'
 import { NitroNode } from './internal/node.ts'
 import { type ListController, makeListController } from './internal/list.ts'
 import { CHAT_KEYS, type ChatDriver, plainChat, realChat } from './internal/chatView.ts'
+import { MORPH_KEYS, setMorph } from './internal/morph.ts'
 import { plainShader, realShader, SHADER_KEYS, type ShaderDriver } from './internal/shader.ts'
 import * as Nitro from './Nitro.ts'
 import {
@@ -680,6 +681,18 @@ export const makeHost = (natives: Natives, rootView: NView): NitroHostHandle => 
       shader.set(name, value, previous)
       return
     }
+    if (node.tag === 'morph' && MORPH_KEYS.includes(name)) {
+      if (name === 'outline') {
+        setMorph(
+          view,
+          fluid,
+          value as Nitro.MorphOutline | undefined,
+          previous as Nitro.MorphOutline | undefined,
+          node.props['morphSpring'] as Nitro.Spring | undefined,
+        )
+      }
+      return
+    }
     const chat = chats.get(node)
     if (chat !== undefined && CHAT_KEYS.includes(name)) {
       chat.set(name, value, previous)
@@ -784,6 +797,7 @@ export const makeHost = (natives: Natives, rootView: NView): NitroHostHandle => 
     switch (tag) {
       case 'view':
       case 'pressable':
+      case 'morph':
         return { view: natives.createView() }
       case 'text':
         return { view: natives.createLabel() }
