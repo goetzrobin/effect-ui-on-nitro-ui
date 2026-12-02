@@ -175,7 +175,7 @@ try {
   registerRoot?.({})
   await wait(200)
   const screen = () => phone.root.allText()
-  check('the menu is drawn', ['Counter', 'Typing', 'Native list', 'Touch', 'Frame budget', 'Search', 'Glass', 'Shaders', 'Breathing', 'Tracking', 'System', 'Fluid', 'Chat', 'Native chat'].every(title => screen().includes(title)))
+  check('the menu is drawn', ['Breathing library', 'Dot sphere', 'Flower breathing', 'Mood map', 'Counter', 'Typing', 'Native list', 'Touch', 'Frame budget', 'Search', 'Glass', 'Shaders', 'Breathing', 'Tracking', 'System', 'Fluid', 'Chat', 'Native chat'].every(title => screen().includes(title)))
   await press('Counter')
   check('Counter opens', screen().includes('0') && screen().includes('Plus'))
   await press('Plus')
@@ -240,6 +240,38 @@ try {
   const orb = phone.views.find(view => view.kind === 'ShaderView' && hasRoot(view))
   check('the orb is a shader view with a phase target', orb !== undefined && orb.phaseTargets.some(each => each.target === 1))
   await press('Stop')
+  await press('Back')
+  await press('Breathing library')
+  const previews = () => phone.views.filter(view => view.kind === 'ShaderView' && hasRoot(view))
+  check(
+    'the library shows four idle dot forms',
+    previews().length === 4 && previews().every(view => view.idle) && previews().map(view => view.shader).join() === 'bloom,cube,sphere,sphere',
+  )
+  await press('Box breathing')
+  check('a library card opens its session, a cube', previews().length === 1 && previews()[0]!.shader === 'cube' && !previews()[0]!.idle)
+  await press('All patterns')
+  check('back to the cards', previews().length === 4)
+  await press('Back')
+  await press('Dot sphere')
+  await press('Start')
+  const sphere = previews()[0]
+  check('dot sphere breathes on the sphere shader', sphere?.shader === 'sphere' && sphere.phaseTargets.some(each => each.target === 1))
+  await press('Stop')
+  await press('Back')
+  await press('Flower breathing')
+  await press('Start')
+  const bloom = previews()[0]
+  check('flower breathing starts with Inhale on the bloom', screen().includes('Inhale') && bloom?.shader === 'bloom' && bloom.phaseTargets.some(each => each.target === 0.35))
+  check('flower breathing draws the nose cue with nitro-fluid', (phone.fluid?.shapes.length ?? 0) > 0)
+  await press('Stop')
+  await press('Back')
+  await press('Mood map')
+  const shapesBefore = phone.fluid?.shapes.length ?? 0
+  await press('Calm')
+  const calm = labelWith('Calm')?.parent
+  const pill = labelWith('Quiet inside; nothing is pulling at you.')?.parent?.parent
+  check('mood map, a tapped bubble morphs into its shape', await waitFor(() => (phone.fluid?.shapes.slice(shapesBefore) ?? []).some(each => each.view === calm)))
+  check('mood map, the pill comes up once the field settles', await waitFor(() => pill?.translation.y === 0, 3000))
   await press('Back')
   await press('Tracking')
   await press('Start')
