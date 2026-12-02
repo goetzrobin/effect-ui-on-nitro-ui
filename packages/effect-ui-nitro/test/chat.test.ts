@@ -3,6 +3,7 @@
  * through Effect RPC.
  */
 import { Effect, Layer } from 'effect'
+import { ChatScroller } from 'nitro-chat-scroll/effect'
 import { describe, expect, it } from 'vitest'
 
 import { Chat } from '../playground/chat/chat.ts'
@@ -10,7 +11,6 @@ import { ChatServices } from '../playground/chat/data.ts'
 import { stats } from '../playground/chat/markdownView.ts'
 import { ChatClient, type ChatMessage } from '../playground/chat/rpc.ts'
 import { type FakeOptions, fakeServer, wordsOf } from '../playground/chat/server.ts'
-import { fakeLayout } from '../src/testing/FakeLayout.ts'
 import type { FakeLongPress, FakeView } from '../src/testing/FakeNitro.ts'
 import * as NitroTest from '../src/testing/NitroTest.ts'
 
@@ -25,7 +25,7 @@ const HISTORY: ReadonlyArray<ChatMessage> = [
 const mountChat = (options: FakeOptions = {}) =>
   Effect.gen(function* () {
     const server = fakeServer({ firstWordMs: 0, wordMs: [0, 0], ...options })
-    const services = ChatServices.pipe(Layer.provideMerge(ChatClient.inProcess(server.layer)))
+    const services = Layer.merge(ChatServices.pipe(Layer.provideMerge(ChatClient.inProcess(server.layer))), ChatScroller.Test)
     const context = yield* Layer.build(services)
     const app = yield* NitroTest.mount(Chat, { bottomInset: 34 }).pipe(Effect.provideContext(context as never))
     // The history query answers after the first draw.
@@ -157,19 +157,6 @@ describe('the Chat screen', () => {
     ))
 })
 
-describe('following new content', () => {
-  it('anchors the newest message at the bottom, and moves the anchor to the reply', () =>
-    run(
-      Effect.gen(function* () {
-        const { app } = yield* mountChat({ history: HISTORY, answers: ['Okay.'] })
-        const list = app.view('chat-list')
-        expect(list.anchor).toBe('a0@1')
-        yield* sendText(app, 'Next')
-        expect(list.anchor).toBe('reply-1@1')
-      }),
-    ))
-})
-
 describe('message actions', () => {
   it('no row has a press that begins at once: it would take the touch before the list could scroll', () =>
     run(
@@ -211,23 +198,6 @@ describe('message actions', () => {
 })
 
 describe('the composer and the keyboard', () => {
-  const bottomPadding = (view: FakeView) => fakeLayout().node(view.layoutNodePtr).values['Padding:3']
-
-  it('sits on the keyboard: the bottom padding follows the inset as the keyboard moves', () =>
-    run(
-      Effect.gen(function* () {
-        const { app } = yield* mountChat({ history: HISTORY })
-        const screen = app.view('chat')
-        expect(bottomPadding(screen)).toEqual([34, 0])
-        for (const inset of [80, 200, 300]) app.phone.keyboard.setInset(inset)
-        yield* app.settle
-        expect(bottomPadding(screen)).toEqual([334, 0])
-        app.phone.keyboard.setInset(0)
-        yield* app.settle
-        expect(bottomPadding(screen)).toEqual([34, 0])
-      }),
-    ))
-
   it('is a glass view with a multiline field', () =>
     run(
       Effect.gen(function* () {

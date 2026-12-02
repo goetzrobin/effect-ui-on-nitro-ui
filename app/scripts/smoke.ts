@@ -13,12 +13,15 @@ import vm from 'node:vm'
 // The two files, not the `testing` index: the index loads the host, which needs the fake layout first.
 import { installFakeLayout } from 'effect-ui-nitro/testing/FakeLayout.ts'
 import { type FakeView, makeFakePhone } from 'effect-ui-nitro/testing/FakeNitro.ts'
+import { FakeChatScroll } from 'nitro-chat-scroll/testing'
 
 // Nitro UI's runtime replaces these globals, `console` and `process` too. Keep Node's own.
 const bundlePath = resolve(process.argv[2] ?? '.nitro/check/main.js')
 const node = { setTimeout, clearTimeout, setInterval, clearInterval, queueMicrotask, console, process, performance }
 installFakeLayout()
 const phone = makeFakePhone({ glass: false, queueMicrotask: run => node.queueMicrotask(run) })
+// The scroll module's fake: the bundle's Chat attaches the list and the dock to it.
+const chatScroll = new FakeChatScroll()
 const logged: Array<string> = []
 let registerRoot: ((scene: unknown) => unknown) | undefined
 let controllers = 0
@@ -113,6 +116,7 @@ const classes: Record<string, unknown> = {
     readBytes: () => Promise.resolve(new ArrayBuffer(1536)),
   })),
   'fluid.Fluid': madeBy(() => phone.fluid),
+  'chatscroll.ChatScroll': madeBy(() => chatScroll),
   'noteindex.NoteIndex': madeBy(() => ({
     setNotes: () => Promise.resolve(),
     setQuery: () => {},
@@ -273,6 +277,9 @@ try {
   const rows = () =>
     phone.views.filter(view => view.kind === 'ListView' && hasRoot(view)).flatMap(list => list.visibleCells().flatMap(cell => cell.allText()))
   check('chat shows the message at once', await waitFor(() => rows().includes('How do I recover?')))
+  check('chat hands its list and dock to the scroll module', chatScroll.isAttached && chatScroll.dock !== undefined)
+  chatScroll.layout()
+  check('chat pins the sent message to the top', chatScroll.pinned?.id === 'user-0' && chatScroll.scrolls.some(each => each.why === 'pin' && each.animated))
   check('chat offers Stop while the reply comes', screen().includes('Stop'))
   check('chat thinks with the shader indicator', rows().includes('Thinking'))
   check(

@@ -1,48 +1,57 @@
 /**
- * Whether the conversation follows new content: keeps the newest message
- * in view as it grows.
+ * What the conversation's scrolling needs from the screen, and when the
+ * Latest button shows.
  *
- * Nitro UI's list tells JavaScript nothing about scrolling: no offset, no
- * "at the end", no drag events. What it has is an anchor
- * (`setAnchorItemId`) that holds a row in place until a finger drags the
- * list, and then lets go. So the rule here is:
+ * The scrolling itself is native (`nitro-chat-scroll`): the list opens at
+ * its end; Send pins the person's message to the top with a smooth scroll
+ * and leaves empty space under it for the reply; the reply grows into that
+ * space and the list never follows it on its own. The phone reports whether
+ * the end of the messages is in view.
  *
- * - The list follows from the start, anchored at the newest message's
- *   bottom edge.
- * - A finger on the conversation stops following: it may be about to
- *   scroll, and the phone drops the anchor if it does. Nothing is anchored
- *   while the finger is down.
- * - Following starts again when the person sends a message or presses
- *   Latest. Each start is a new `turn`, so the anchor is sent again even
- *   when the newest message is the same one.
+ * So the screen keeps three things:
  *
- * Without scroll events, "at the end" means "has not touched the list
- * since following last started". A person who scrolls up and back down by
- * hand is not followed until they press Latest. Scroll events in Nitro
- * UI's list would let this read the real position.
+ * - `pin`: the message to put at the top, and a new `turn` for each Send,
+ *   so a pin is sent again even for the same id.
+ * - `jumps`: counts presses of Latest; each one scrolls to the end.
+ * - `isAtBottom`: as the phone last reported it. Latest shows when it is
+ *   false.
  */
-import type * as Nitro from '../../src/Nitro.ts'
-
-export interface Follow {
-  readonly isFollowing: boolean
-  readonly isTouching: boolean
-  /** Counts the times following started, so each start sets the anchor again. */
+export interface Pin {
+  readonly id: string
+  /** The message's row in the list, for a list that cannot be asked by id. */
+  readonly index: number
   readonly turn: number
 }
 
-export const initial: Follow = { isFollowing: true, isTouching: false, turn: 0 }
+export interface Follow {
+  readonly pin: Pin | null
+  readonly jumps: number
+  readonly isAtBottom: boolean
+}
 
-/** A finger came down on the conversation. */
-export const touched = (follow: Follow): Follow => ({ ...follow, isFollowing: false, isTouching: true })
+export const initial: Follow = { pin: null, jumps: 0, isAtBottom: true }
 
-/** That finger lifted. Following stays off: the list may have scrolled. */
-export const released = (follow: Follow): Follow => ({ ...follow, isTouching: false })
+/** The person sent the message with this id, at this row. */
+export const sent = (follow: Follow, id: string, index: number): Follow => ({
+  ...follow,
+  pin: { id, index, turn: (follow.pin?.turn ?? 0) + 1 },
+})
 
-/** Sent a message, or pressed Latest. */
-export const resumed = (follow: Follow): Follow => ({ isFollowing: true, isTouching: follow.isTouching, turn: follow.turn + 1 })
+/** The person pressed Latest. */
+export const jumped = (follow: Follow): Follow => ({ ...follow, jumps: follow.jumps + 1 })
 
-/** The anchor to give the list: the newest row's bottom edge, while following and not touched. */
-export const anchorOf = (follow: Follow, newestId: string | undefined): Nitro.ListAnchor | undefined =>
-  follow.isFollowing && !follow.isTouching && newestId !== undefined
-    ? { id: newestId, alignment: 1, turn: follow.turn }
-    : undefined
+/** The phone reported where the list is. */
+export const scrolled = (follow: Follow, isAtBottom: boolean): Follow =>
+  isAtBottom === follow.isAtBottom ? follow : { ...follow, isAtBottom }
+
+/** Latest shows when there are messages and their end is out of view. */
+export const showsLatest = (follow: Follow, rowCount: number): boolean => rowCount > 0 && !follow.isAtBottom
+
+/** What changed between two sets of the mount's args: a new pin, a new jump, both or neither. */
+export const commandsBetween = (
+  before: Pick<Follow, 'pin' | 'jumps'>,
+  after: Pick<Follow, 'pin' | 'jumps'>,
+): { readonly pin: Pin | undefined; readonly jump: boolean } => ({
+  pin: after.pin !== null && after.pin.turn !== before.pin?.turn ? after.pin : undefined,
+  jump: after.jumps !== before.jumps,
+})

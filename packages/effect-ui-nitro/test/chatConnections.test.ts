@@ -5,6 +5,7 @@
  */
 import { Effect, Layer } from 'effect'
 import { Camera, Documents, Speech, TestDocuments, TestSpeech } from 'nitro-system/effect'
+import { ChatScroller } from 'nitro-chat-scroll/effect'
 import { describe, expect, it } from 'vitest'
 
 import { App } from '../playground/app.ts'
@@ -36,7 +37,7 @@ const mountChat = (options: MountOptions = {}) =>
     const { shaderSupport, hasContextMenu, ...serverOptions } = options
     const server = fakeServer({ firstWordMs: 0, wordMs: [0, 0], ...serverOptions })
     const system = SystemCommands.pipe(Layer.provideMerge(Layer.mergeAll(Speech.Test, Documents.Test, Camera.Test)))
-    const services = Layer.mergeAll(ChatServices.pipe(Layer.provideMerge(ChatClient.inProcess(server.layer))), system)
+    const services = Layer.mergeAll(ChatServices.pipe(Layer.provideMerge(ChatClient.inProcess(server.layer))), system, ChatScroller.Test)
     const context = yield* Layer.build(services)
     const app = yield* NitroTest.mount(Chat, {
       bottomInset: 34,
@@ -105,6 +106,7 @@ describe('the thinking indicator in Chat', () => {
         const services = Layer.mergeAll(
           FrameBudget.layer(phone, { budgetMs: 6 }),
           ChatServices.pipe(Layer.provideMerge(ChatClient.inProcess(server.layer))),
+          ChatScroller.Test,
         )
         const context = yield* Layer.build(services)
         const app = yield* NitroTest.mount(

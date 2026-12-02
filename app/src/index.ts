@@ -13,6 +13,7 @@ import { fakeServer } from 'effect-ui-nitro/playground/chat/server.ts'
 import { SearchCommands, SearchEngines } from 'effect-ui-nitro/playground/search.ts'
 import { SystemCommands } from 'effect-ui-nitro/playground/system.ts'
 import { registerApp } from 'effect-ui-nitro/registerApp'
+import { ChatScrollerLive } from 'nitro-chat-scroll/effect/live'
 import { NoteSearch } from 'nitro-note-index/effect'
 import { NoteSearchLive } from 'nitro-note-index/effect/live'
 import { CameraLive, DocumentsLive, SpeechLive } from 'nitro-system/effect/live'
@@ -51,6 +52,8 @@ registerApp(
       SystemCommands.pipe(Layer.provideMerge(Layer.mergeAll(SpeechLive, DocumentsLive, CameraLive))),
       // The Chat screen: its RPC client, here talking to the fake server in the app.
       ChatServices.pipe(Layer.provide(chatClient)),
+      // Chat's scrolling and keyboard, from nitro-chat-scroll (a stand-in where it is not built).
+      ChatScrollerLive,
     ),
   { frameBudget: { budgetMs: 6 } },
 )
