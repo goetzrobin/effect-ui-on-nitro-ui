@@ -108,6 +108,7 @@ const classes: Record<string, unknown> = {
     readBase64: () => Promise.resolve('A'.repeat(2048)),
     readBytes: () => Promise.resolve(new ArrayBuffer(1536)),
   })),
+  'fluid.Fluid': madeBy(() => phone.fluid),
   'noteindex.NoteIndex': madeBy(() => ({
     setNotes: () => Promise.resolve(),
     setQuery: () => {},
@@ -165,7 +166,7 @@ try {
   registerRoot?.({})
   await wait(200)
   const screen = () => phone.root.allText()
-  check('the menu is drawn', ['Counter', 'Typing', 'Native list', 'Touch', 'Frame budget', 'Search', 'Glass', 'Shaders', 'Breathing', 'Tracking', 'System'].every(title => screen().includes(title)))
+  check('the menu is drawn', ['Counter', 'Typing', 'Native list', 'Touch', 'Frame budget', 'Search', 'Glass', 'Shaders', 'Breathing', 'Tracking', 'System', 'Fluid'].every(title => screen().includes(title)))
   await press('Counter')
   check('Counter opens', screen().includes('0') && screen().includes('Plus'))
   await press('Plus')
@@ -183,6 +184,17 @@ try {
   await press('Build 400 rows')
   await wait(100)
   check('frame budget, no chunking, builds 400 rows', screen().some(text => text.startsWith('Rows: 400.')))
+  await press('Back')
+  await press('Fluid')
+  const card = labelWith('Spring')?.parent
+  check('Fluid shows the top card', card !== undefined)
+  if (card !== undefined) {
+    phone.pan(card, 'began', { x: 0, y: 0 })
+    phone.pan(card, 'changed', { x: 50, y: 0 })
+    phone.pan(card, 'ended', { x: 60, y: 0 }, { x: 1500, y: 0 })
+    check('a flick throws the card', screen().some(text => text.includes('thrown right')) || (await waitFor(() => screen().some(text => text.includes('thrown right')), 500)))
+    check('the next card takes its place once the throw settles', await waitFor(() => labelWith('Flick')?.parent?.recognizers.length === 1, 2000))
+  }
   await press('Back')
   await press('Search')
   check('search loads its notes', await waitFor(() => screen().includes('20000 notes loaded.')))
@@ -222,8 +234,8 @@ try {
   await press('Open sheet')
   const [sheet] = [...sheets]
   check('system, the sheet is presented with its subtree in it', sheet !== undefined && sheet.allText().includes('Added 0.'))
-  const card = phone.views.find(view => view.menu !== undefined && hasRoot(view))
-  card?.menu?.onSelect('delete')
+  const menuCard = phone.views.find(view => view.menu !== undefined && hasRoot(view))
+  menuCard?.menu?.onSelect('delete')
   await wait(50)
   check('system, the context menu pick comes back', screen().includes('Picked Delete.'))
   await press('Listen')

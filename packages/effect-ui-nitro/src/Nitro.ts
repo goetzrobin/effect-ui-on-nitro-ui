@@ -33,6 +33,7 @@ import type { FontWeight, Natives, NView, ShaderName, TextAlignment } from './ni
 import type { LayoutStyleProps } from './vendor/nitro-ui/LayoutStyleProps.ts'
 import type { StyleProps } from './vendor/nitro-ui/StyleProps.ts'
 import type { NitroNode } from './internal/node.ts'
+import type { FluidTransform } from 'nitro-fluid/types'
 
 export type { NitroNode }
 
@@ -201,6 +202,36 @@ export interface TagOptions {
   readonly camera: { readonly style: Look; readonly props: CameraProps }
 }
 
+// FLUID MOTION
+
+/**
+ * Where a view is drawn, relative to where layout put it: `x` and `y` in
+ * points, `scale`, `rotationY` (degrees about the vertical axis, with
+ * perspective) and `rotationZ` (degrees in the plane). A part left out is
+ * at rest: 0, or 1 for `scale`.
+ */
+export type Transform = Partial<FluidTransform>
+
+/**
+ * Where the view should be, and how it gets there. See `.motion(...)`.
+ */
+export interface Motion {
+  readonly to: Transform
+  /** How it moves to a new `to`. `false` jumps. Default `DEFAULT_SPRING`. */
+  readonly spring?: Spring | false | undefined
+  /**
+   * The velocity the spring starts at, each part per second in its own unit
+   * (points, scale, degrees). Pass the finger's velocity from `dragEnd` so the
+   * view carries on at the speed it was let go.
+   */
+  readonly velocity?: Transform | undefined
+  /**
+   * A new `id` starts a new spring even when `to` is the same, for example
+   * a second spring home with a new velocity. `motionEnd` names it.
+   */
+  readonly id?: string | number | undefined
+}
+
 // EVENTS
 
 /** A press has no position: Nitro UI's tap recogniser does not report one. */
@@ -224,11 +255,40 @@ export interface DragEndPayload {
   /** Points per second as the finger lifted. */
   readonly velocityX: number
   readonly velocityY: number
+  /** With `.motion(...)`: the turn about the vertical axis when the finger lifted, and its speed in degrees per second. */
+  readonly rotationY?: number
+  readonly velocityRotationY?: number
+}
+
+/** A spring set by `.motion(...)` ended: it settled, or a finger or a new motion stopped it. */
+export interface MotionEndPayload extends FluidTransform {
+  /** The `id` of the motion that ended. */
+  readonly id: string | number | undefined
+  /** True when it settled at its target; false when it was stopped on the way. */
+  readonly finished: boolean
+}
+
+/** Limits on a drag. Past them the view follows the finger less and less (Apple's rubber band). */
+export interface DragBounds {
+  readonly minX?: number | undefined
+  readonly maxX?: number | undefined
+  readonly minY?: number | undefined
+  readonly maxY?: number | undefined
+  /** How stiff the band is: the size of the area it belongs to, in points. Default 300. */
+  readonly dimension?: number | undefined
 }
 
 export interface DragOptions {
-  /** Spring back to the style's translation (0, 0 unless set) when the finger lifts. `true` uses `DEFAULT_SPRING`. */
+  /** Spring back to the style's translation (0, 0 unless set) when the finger lifts. `true` uses `DEFAULT_SPRING`. With `.motion(...)`: back to its `to`, at the finger's velocity. */
   readonly springBack?: boolean | Spring | undefined
+  /** With `.motion(...)`: follow the finger on one axis only. */
+  readonly axis?: 'x' | 'y' | undefined
+  /** With `.motion(...)`: rubber-band past these limits. */
+  readonly bounds?: DragBounds | undefined
+  /** With `.motion(...)`: lean the view as it moves sideways, in degrees per point of `x`, like a card in a hand. */
+  readonly tilt?: number | undefined
+  /** With `.motion(...)`: a sideways drag turns the view about its vertical axis instead of moving it, in degrees per point. */
+  readonly turn?: number | undefined
 }
 
 export interface TextPayload {
@@ -248,6 +308,8 @@ export interface Events {
   readonly dragEnd: DragEndPayload
   /** The person picked an action from the view's `.contextMenu(...)`. */
   readonly contextAction: ContextActionPayload
+  /** A spring from `.motion(...)` ended. */
+  readonly motionEnd: MotionEndPayload
 }
 
 export interface ContextActionPayload {
@@ -317,6 +379,7 @@ export const PRESSED_STYLE = 'pressedStyle'
 export const LAYOUT = 'layout'
 export const DRAG = 'drag'
 export const CONTEXT_MENU = 'contextMenu'
+export const MOTION = 'motion'
 
 type AnyOptions = { readonly style: object; readonly props: object }
 
@@ -375,6 +438,21 @@ export class VoidElement<
    */
   contextMenu(actions: ReadonlyArray<ContextAction>): this {
     return this.prop(CONTEXT_MENU, actions.length === 0 ? undefined : actions)
+  }
+
+  /**
+   * Fluid motion: the view is moved by the Fluid module (nitro-fluid), not
+   * by its style. On the first draw it is put at `to`. When `to` or `id`
+   * changes it springs there from wherever it is on screen, starting at
+   * `velocity`; the spring runs on the phone's side. A finger that comes
+   * down on it with `.drag(...)` stops the spring where it is and drags from
+   * there, and `motionEnd` says so (`finished: false`).
+   *
+   * Do not also set `translateX`/`translateY` in its style. Without the
+   * Fluid module in the app, the view jumps to `to` with no spring.
+   */
+  motion(motion: Motion): this {
+    return this.prop(MOTION, motion)
   }
 
   /** A name tests can find the view by. */

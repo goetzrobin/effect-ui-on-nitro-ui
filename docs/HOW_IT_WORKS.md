@@ -19,6 +19,7 @@ is no second JavaScript thread and no bridge. A call such as
 | Gesture recognisers, list scrolling, cell reuse | UIKit, main thread |
 | Note search (`nitro-note-index`) | Swift, background thread; results come back on the main thread |
 | Sheets, menus, speech, files, camera (`nitro-system`) | UIKit and AVFoundation on the main thread; speech, file reads and photos finish on background threads and call back on the main thread |
+| Fluid springs (`nitro-fluid`) | Core Animation, in the render server; JavaScript starts and stops them |
 
 So any JavaScript that runs long blocks touches, scrolling and drawing. A
 frame is 16.7 ms at 60 Hz and 8.3 ms at 120 Hz.
@@ -137,7 +138,7 @@ Swift one does not.
 
 ## What each screen should show
 
-The menu lists eleven screens. Back, top left, returns to it.
+The menu lists twelve screens. Back, top left, returns to it.
 
 - **Counter.** A large number and Minus, Reset and Plus. Each press changes
   the number at once.
@@ -230,6 +231,19 @@ The menu lists eleven screens. Back, top left, returns to it.
     photo's file name and size, such as `3024 by 4032.` The button beside it flips between
     Back and Front. On the simulator the box and the row both say there is
     no camera.
+- **Fluid.** Three buttons pick a demo; one line at the bottom says what
+  the last release did. See [FLUID.md](FLUID.md).
+  - Cards: a card reading `Spring` on top of a grey one. Flick it sideways
+    and the line reads `Let go at 1,500 pt/s, would land at 809: thrown
+    right`; it flies off, the grey card grows, and `Flick` comes up next.
+    Let it go gently and it springs back (`back to the stack`). Grab it
+    while it flies: `Caught in flight. It stopped under the finger.`
+  - Flip: a card reading `Front`. Drag sideways and it turns; let go fast
+    enough and it lands on `Back` (`flips over`), else it turns back. A tap
+    flips it.
+  - Sheet: a panel at the bottom reading `Resting: low`. Flick it up or
+    down; it rests at low, middle or full, whichever is nearest where the
+    flick would land. Past either end it follows the finger less and less.
 
 ## Tests
 
@@ -245,8 +259,10 @@ bun run typecheck
 
 TESTCOUNT tests in `packages/effect-ui-nitro`: the host's operations, components on the fake phone, the list,
 FrameBudget, the shader element, the tracking game's rules, sheets,
-context menus and the camera view, and every playground screen (Search
-runs on the note index's fake, System on nitro-system's fakes). The tests were written before the code, or checked by putting a
+context menus, the camera view, fluid motion, and every playground screen
+(Search runs on the note index's fake, System on nitro-system's fakes,
+Fluid on nitro-fluid's). 41 more in `packages/nitro-fluid` cover the
+motion math, the fake and the Effect service. The tests were written before the code, or checked by putting a
 defect in the code on purpose and watching them go red.
 
 In the app, `bun run bundle` builds the iOS bundle on Linux and
@@ -278,5 +294,7 @@ The ones about timing and touch need a phone to settle:
 - Liquid Glass, and `glassSupported` on iOS 26.
 - The shader view: none of its native code has been compiled. See
   [SHADERS_AND_GAMES.md](SHADERS_AND_GAMES.md#what-needs-a-device).
+- The Fluid module: none of its Swift or Kotlin was compiled. See
+  [FLUID.md](FLUID.md#needs-a-mac-or-a-device).
 - The playground uses a fixed 54 point top inset instead of the safe area.
 - Android was not built.

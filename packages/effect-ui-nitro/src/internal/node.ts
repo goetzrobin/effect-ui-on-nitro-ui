@@ -5,6 +5,7 @@
  */
 import type * as Renderer from '@effect/ui/Renderer'
 import type * as View from '@effect/ui/View'
+import type { FluidTransform } from 'nitro-fluid/types'
 
 import type { ListenerSubscription, NAnimator, NGestureRecognizer, NSheet, NView, Point3D } from '../nitro/types.ts'
 
@@ -49,6 +50,8 @@ export class NitroNode {
   /** With `.contextMenu(...)`: the menu on the view, and its actions as JSON. */
   menu: ListenerSubscription | undefined = undefined
   menuActions: string | undefined = undefined
+  /** With `.drag(...)` and `.motion(...)`: where Fluid had the view when the finger came down. */
+  dragBase: FluidTransform | undefined = undefined
 
   constructor(
     readonly kind: NodeKind,

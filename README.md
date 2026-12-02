@@ -50,7 +50,7 @@ of running on the main thread.
 ## The layers
 
 ```
-app/                        the playground app: eleven screens written in Effect UI
+app/                        the playground app: twelve screens written in Effect UI
   │
 packages/effect-ui-nitro    the host: Effect UI's calls turned into UIKit calls
   ├── NitroHost.ts            create, insert, remove, set props, touch, layout
@@ -64,6 +64,7 @@ UIKit                       the views on screen
 packages/nitro-note-index   a native module: search in Swift (or Kotlin), off the main thread
 packages/nitro-shader-view  a native view: built-in shaders drawn on the GPU every frame
 packages/nitro-system       a native module: sheets, context menus, speech, documents, camera
+packages/nitro-fluid        a native module: springs that keep the finger's speed, 3D turns
 ```
 
 Nitro UI was built for React, so its own host is React's reconciler. We
@@ -238,6 +239,15 @@ get closer to the UI thread" but "how little can we do per step".
 
 **Where to see it:** the Touch screen. Drag in both modes.
 
+The tile's spring back starts from rest, whatever speed the finger had, and
+cannot be caught halfway. The Fluid screen goes further: a small native
+module (`nitro-fluid`) starts each spring at the finger's speed, stops it
+where it is when a finger lands on it, and turns views in 3D. The screen
+picks targets by where a flick would land and rubber-bands past the ends,
+as Apple's "Designing Fluid Interfaces" describes. Drag steps are still one
+JavaScript call each; the springs cost JavaScript nothing per frame.
+[docs/FLUID.md](docs/FLUID.md) has the details.
+
 ## Problem 4: long lists
 
 A feed with thousands of rows cannot have thousands of views. iOS lists
@@ -312,7 +322,7 @@ it is, still has to be measured on a Mac. See
 
 ## Try it
 
-### The eleven screens
+### The twelve screens
 
 The menu lists them. Back, top left, returns to the menu.
 
@@ -329,6 +339,7 @@ The menu lists them. Back, top left, returns to the menu.
 | Breathing | Pick a pattern and press Start. The orb eases on the GPU; JavaScript acts once per phase. |
 | Tracking | Follow the flashing dots for 8 seconds, then tap them. Watch the dropped frames. |
 | System | Open the sheet and drag it between heights; long-press the card; Listen and speak; pick a file and read it; allow the camera and take a photo (a phone only). |
+| Fluid | Throw a card, catch one in flight, flip the card, flick the sheet. See [docs/FLUID.md](docs/FLUID.md). |
 
 The exact text each screen shows is in
 [docs/HOW_IT_WORKS.md](docs/HOW_IT_WORKS.md#what-each-screen-should-show).
@@ -346,8 +357,9 @@ bun run native    # once: makes ios/ and android/ from Nitro UI's templates
 ```
 
 `bun run native` ends with `Prepared EuiNitro: resolved framework sources
-and 4 app modules.` The four modules are the note index, Liquid Glass,
-the shader view and nitro-system.
+and 5 app modules.` The five modules are the note index, Liquid Glass,
+the shader view, nitro-system and nitro-fluid.
+
 `bun run native` also adds the microphone, speech, camera and photo
 privacy strings to `ios/NitroUI/Info.plist`; see
 [docs/SYSTEM.md](docs/SYSTEM.md#permissions).

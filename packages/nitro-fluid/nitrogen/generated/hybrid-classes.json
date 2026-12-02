@@ -1,0 +1,19 @@
+{
+  "version": 2,
+  "classes": {
+    "Fluid": {
+      "android": {
+        "implementation": {
+          "className": "HybridFluid"
+        },
+        "language": "kotlin"
+      },
+      "apple": {
+        "implementation": {
+          "className": "HybridFluid"
+        },
+        "language": "swift"
+      }
+    }
+  }
+}

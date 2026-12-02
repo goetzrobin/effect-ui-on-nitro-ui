@@ -11,7 +11,7 @@
  * javascript/ListView.cjs` and the others). Liquid Glass comes from
  * `nitro-ui-glass` the same way, when the app has it, and so do the
  * shader view from `nitro-shader-view` and sheets, context menus and the
- * camera view from `nitro-system`.
+ * camera view from `nitro-system`, and `nitro-fluid`'s Fluid module.
  *
  * A sheet is a Nitro UI `ViewController`: the host draws into its view, and
  * nitro-system's `SheetPresenter` presents it with UIKit's sheet. So the
@@ -37,8 +37,10 @@ import type {
   NSheetOptions,
   NTapGestureRecognizer,
   NTextInput,
+  NView,
   Natives,
 } from './nitro/types.ts'
+import type { FluidApi } from 'nitro-fluid/types'
 
 type Constructor<T, Args extends Array<unknown> = []> = { new (...args: Args): T; readonly prototype: object }
 
@@ -78,6 +80,7 @@ export const makeNatives = (): Natives => {
   const LongPress = hybridClass<NLongPressGestureRecognizer>('renderer.LongPressGestureRecognizer')
   const Pan = hybridClass<NPanGestureRecognizer>('renderer.PanGestureRecognizer')
   const Glass = optionalClass<NGlassView>('glass.NativeLiquidGlassView')
+  const Fluid = optionalClass<FluidApi<NView>>('fluid.Fluid')
   const LiquidGlass = optionalClass<object>('glass.LiquidGlass') as unknown as { readonly isSupported: boolean } | undefined
   const Shader = optionalClass<NShaderView>('shader.ShaderView') as (Constructor<NShaderView> & { readonly isGpu: boolean }) | undefined
   const SheetPresenter = optionalClass<NSheetPresenter>('system.SheetPresenter')
@@ -111,6 +114,7 @@ export const makeNatives = (): Natives => {
     createTap: () => new Tap(),
     createLongPress: () => new LongPress(),
     createPan: () => new Pan(),
+    fluid: Fluid === undefined ? undefined : new Fluid(),
     layout: globalThis.nitroLayout,
     now: () => performance.now(),
     requestAnimationFrame: callback => requestAnimationFrame(callback),

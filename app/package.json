@@ -17,6 +17,7 @@
     "effect": "4.1.6",
     "effect-ui-nitro": "workspace:*",
     "nitro-core": "1.0.0-alpha.nightly.137.gd4793c40b8b8",
+    "nitro-fluid": "workspace:*",
     "nitro-note-index": "workspace:*",
     "nitro-shader-view": "workspace:*",
     "nitro-system": "workspace:*",

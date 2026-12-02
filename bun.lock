@@ -11,6 +11,7 @@
         "effect": "4.1.6",
         "effect-ui-nitro": "workspace:*",
         "nitro-core": "1.0.0-alpha.nightly.137.gd4793c40b8b8",
+        "nitro-fluid": "workspace:*",
         "nitro-note-index": "workspace:*",
         "nitro-shader-view": "workspace:*",
         "nitro-system": "workspace:*",
@@ -33,6 +34,7 @@
       "version": "0.0.0",
       "dependencies": {
         "@effect/ui": "file:./vendor/effect-ui-0.0.0-9a74c82.tgz",
+        "nitro-fluid": "workspace:*",
       },
       "devDependencies": {
         "effect": "4.1.6",
@@ -52,6 +54,28 @@
         "nitro-ui-renderer": "0.2.0",
         "nitro-ui-runtime": "0.2.0",
       },
+    },
+    "packages/nitro-fluid": {
+      "name": "nitro-fluid",
+      "version": "0.0.0",
+      "dependencies": {
+        "nitro-core": "1.0.0-alpha.nightly.137.gd4793c40b8b8",
+      },
+      "devDependencies": {
+        "@types/node": "^22.20.7",
+        "effect": "4.1.6",
+        "nitro-ui-renderer": "0.2.0",
+        "nitrogen": "1.0.0-alpha.nightly.137.gd4793c40b8b8",
+        "typescript": "~6.0.3",
+        "vitest": "^5.1.0",
+      },
+      "peerDependencies": {
+        "effect": "^4.1.6",
+        "nitro-ui-renderer": "0.2.0",
+      },
+      "optionalPeers": [
+        "effect",
+      ],
     },
     "packages/nitro-note-index": {
       "name": "nitro-note-index",
@@ -362,6 +386,8 @@
     "napi-windows-process-start-time": ["napi-windows-process-start-time@0.1.0", "", { "os": "win32", "cpu": [ "x64", "arm64", ] }, "sha512-zHxhzKsIFu3elch3eFw69WEUGc79DFhbc3nD/WEOzWL/pFFLZRW13EHnuO0c+0YjncE5uCaS9ICHxOBXkb6vPw=="],
 
     "nitro-core": ["nitro-core@1.0.0-alpha.nightly.137.gd4793c40b8b8", "", {}, "sha512-9qahcBuzPx+yhhtL4whV798AQ3XtaI5aFUPGE59dNHIT6UDHxGb2jq1BhVNPIGP8wFKd724nIL8KW5fAmWb/jA=="],
+
+    "nitro-fluid": ["nitro-fluid@workspace:packages/nitro-fluid"],
 
     "nitro-hermes": ["nitro-hermes@0.2.0", "", { "optionalDependencies": { "nitro-hermes-darwin-arm64": "0.0.0-g26fbb82fad39d9d06901adb1d6d630dacc84c877.baa216da3c4b26e43", "nitro-hermes-linux-x64": "0.0.0-g26fbb82fad39d9d06901adb1d6d630dacc84c877.baa216da3c4b26e43" }, "os": [ "linux", "darwin", ], "cpu": [ "x64", "arm64", ] }, "sha512-AmNP2zZzExYdPhsmBrul5+aEsqCwwUHl6fgg+q7hK52ApcfrfYrE7gWghxKmrTKpdlV8SoUHhTtYzy64Tqnrug=="],
 
