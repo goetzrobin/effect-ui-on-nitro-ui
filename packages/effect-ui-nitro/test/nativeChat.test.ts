@@ -25,6 +25,12 @@ const HISTORY: ReadonlyArray<ChatMessage> = [
   { id: 'a0', role: 'assistant', text: 'Take **one day** off. See [the guide](https://example.com/rest).' },
 ]
 
+/** A conversation taller than the fake phone, so the list can scroll. */
+const LONG_HISTORY: ReadonlyArray<ChatMessage> = Array.from({ length: 8 }, (_, n): Array<ChatMessage> => [
+  { id: `u${n}`, role: 'user', text: `Question ${n}` },
+  { id: `a${n}`, role: 'assistant', text: `Answer ${n}: ${'rest and train in turn, '.repeat(6)}` },
+]).flat()
+
 const mount = (options: FakeOptions = {}) =>
   Effect.gen(function* () {
     const server = fakeServer({ firstWordMs: 0, wordMs: [0, 0], history: HISTORY, ...options })
@@ -110,6 +116,73 @@ describe('the Native chat screen', () => {
         }
         expect(textOf(byId(view, 'reply-1'))).toContain('Wednesday: strength.')
         expect(view.isStreaming).toBe(false)
+      }),
+    ))
+
+  it('after Send the latest button stays hidden while reply room shows, and shows only past 120 points', () =>
+    run(
+      Effect.gen(function* () {
+        const { app, view } = yield* mount({ firstWordMs: 60_000, history: LONG_HISTORY })
+        const scroll = view.scroll
+        expect(scroll.latestShown).toBe(false)
+        view.typeText('Plan my week')
+        view.pressSend()
+        yield* app.settle
+        // The sent message scrolls to the top: never shown on the way.
+        expect(scroll.pinnedId).toBe('user-16')
+        expect(scroll.isSendScrolling).toBe(true)
+        expect(scroll.latestShown).toBe(false)
+        scroll.finishScrollAnimation()
+        // Landed: the room under the message counts as the latest content.
+        expect(scroll.room).toBeGreaterThan(200)
+        expect(scroll.screenTopOf('user-16')).toBe(scroll.insetTop)
+        expect(scroll.latestShown).toBe(false)
+        expect(yield* until(app, () => byId(view, 'reply-1') !== undefined)).toBe(true)
+        expect(scroll.latestShown).toBe(false)
+        // A finger scrolls up: 100 points is not enough, 130 is.
+        scroll.drag(-100)
+        expect(scroll.latestShown).toBe(false)
+        scroll.drag(-30)
+        expect(scroll.latestShown).toBe(true)
+        // Back down to 60 points away: still shown; to 35: hidden.
+        scroll.drag(70)
+        expect(scroll.latestShown).toBe(true)
+        scroll.drag(25)
+        expect(scroll.latestShown).toBe(false)
+      }),
+    ))
+
+  it('as the reply streams, the room shrinks by exactly what the reply grows and the sent message stays still', () =>
+    run(
+      Effect.gen(function* () {
+        const answer = Array.from({ length: 30 }, (_, n) => `Point ${n}: keep the easy days easy and the hard days hard.`).join('\n\n')
+        const { app, view } = yield* mount({ answers: [answer] })
+        const scroll = view.scroll
+        view.typeText('Plan my week')
+        view.pressSend()
+        expect(yield* until(app, () => scroll.isSendScrolling)).toBe(true)
+        scroll.finishScrollAnimation()
+        const landed = scroll.frames.length - 1
+        expect(yield* until(app, () => byId(view, 'reply-1')?.status === 'done')).toBe(true)
+        const frames = scroll.frames.slice(landed).filter(frame => frame.pinnedTop !== undefined && frame.heights['reply-1'] !== undefined)
+        expect(frames.length).toBeGreaterThan(10)
+        let checked = 0
+        let used = false
+        for (let at = 1; at < frames.length; at++) {
+          const before = frames[at - 1]!
+          const after = frames[at]!
+          const growth = after.heights['reply-1']! - before.heights['reply-1']!
+          if (growth <= before.room) {
+            expect(before.room - after.room).toBe(growth)
+            checked++
+          } else used = true
+          // The sent message's place on screen never changes.
+          expect(after.pinnedTop! - after.offset).toBe(scroll.insetTop)
+        }
+        expect(checked).toBeGreaterThan(5)
+        // The reply outgrew the room and carried on below.
+        expect(used).toBe(true)
+        expect(frames.at(-1)!.room).toBe(0)
       }),
     ))
 
