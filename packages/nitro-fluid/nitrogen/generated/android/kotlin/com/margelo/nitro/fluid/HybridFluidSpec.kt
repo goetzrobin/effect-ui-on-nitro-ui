@@ -52,6 +52,10 @@ abstract class HybridFluidSpec: HybridObject() {
   @Keep
   abstract fun current(view: com.margelo.nitro.renderer.HybridViewSpec): FluidTransform
 
+  @DoNotStrip
+  @Keep
+  abstract fun shape(view: com.margelo.nitro.renderer.HybridViewSpec, shape: FluidShape, spring: FluidSpring): Unit
+
   // Default implementation of `HybridObject.toString()`
   override fun toString(): String {
     return "[HybridObject Fluid]"

@@ -64,6 +64,13 @@ namespace margelo::nitro::fluid {
     return std::move(__result.value());
   }
 
+  void HybridFluidSpecSwift::shape(const ::NitroUIRenderer::HybridViewSpec_cxx& view, const ::NitroFluid::FluidShape& shape, const ::NitroFluid::FluidSpring& spring) {
+    auto __result = _swiftPart.shape(view, shape, spring);
+    if (__result.hasError()) [[unlikely]] {
+      std::rethrow_exception(__result.error());
+    }
+  }
+
   // Constructor
 
   ::NitroFluid::HybridFluidSpec_cxx HybridFluidSpecSwift::constructor() {
@@ -81,6 +88,7 @@ namespace margelo::nitro::fluid {
       clazz.registerHybridMethod("spring", &HybridFluidSpecSwift::spring);
       clazz.registerHybridMethod("stop", &HybridFluidSpecSwift::stop);
       clazz.registerHybridMethod("current", &HybridFluidSpecSwift::current);
+      clazz.registerHybridMethod("shape", &HybridFluidSpecSwift::shape);
       clazz.registerHybridConstructor(&HybridFluidSpecSwift::constructor);
     });
     return hybridClass;

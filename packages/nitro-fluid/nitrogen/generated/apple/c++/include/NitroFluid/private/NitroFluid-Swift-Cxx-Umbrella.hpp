@@ -33,4 +33,6 @@
 #include <NitroUIRenderer/private/HybridViewSpec_cxx-Swift.hpp>
 #include <NitroFluid/private/FluidSpring-Swift.hpp>
 #include <NitroModules/Callback.hpp>
+#include <NitroModules/JSIConverter+SwiftArray.hpp>
+#include <NitroFluid/private/FluidShape-Swift.hpp>
 #include <NitroModules/Result.hpp>

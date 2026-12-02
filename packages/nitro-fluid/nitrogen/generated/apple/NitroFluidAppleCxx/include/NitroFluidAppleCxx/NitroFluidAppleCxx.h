@@ -22,6 +22,11 @@ namespace NitroUIRenderer { class HybridViewSpec_cxx; }
 // Forward declaration of `FluidSpring` to properly resolve imports.
 namespace NitroFluid { class FluidSpring; }
 #include <NitroModules/Callback.hpp>
+#ifndef SWIFT_SWIFT_H
+namespace swift { template <class T> class Array; }
+#endif
+// Forward declaration of `FluidShape` to properly resolve imports.
+namespace NitroFluid { class FluidShape; }
 #include <NitroModules/Result.hpp>
 #include <NitroModules/HybridObject.hpp>
 // Forward declaration of `HybridFluidSpecSwift` to properly resolve imports.

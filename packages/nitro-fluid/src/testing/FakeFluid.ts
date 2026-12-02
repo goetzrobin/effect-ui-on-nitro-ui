@@ -11,7 +11,7 @@
  * - `log` has one line per call, for tests that care about order.
  */
 import { springProgress } from '../motion'
-import { CHANNELS, type FluidApi, type FluidSpring, type FluidTransform, IDENTITY } from '../types'
+import { CHANNELS, type FluidApi, type FluidShape, type FluidSpring, type FluidTransform, IDENTITY } from '../types'
 
 export interface FakeSpring<V> {
   readonly view: V
@@ -27,6 +27,14 @@ export interface FakeSpring<V> {
   state: 'running' | 'finished' | 'stopped'
 }
 
+/** A `shape` call: the outline it turned from (none the first time) and to. */
+export interface FakeShape<V> {
+  readonly view: V
+  readonly from: FluidShape | undefined
+  readonly to: FluidShape
+  readonly spring: FluidSpring
+}
+
 export interface FakeFluidOptions {
   /** Milliseconds. When not given, the fake keeps its own clock and `advance` moves it. */
   readonly now?: () => number
@@ -39,6 +47,9 @@ export class FakeFluid<V extends object = object> implements FluidApi<V> {
   perspective = 800
   readonly springs: Array<FakeSpring<V>> = []
   readonly log: Array<string> = []
+  /** Every `shape` call, first first. */
+  readonly shapes: Array<FakeShape<V>> = []
+  readonly #outlines = new WeakMap<V, FluidShape>()
   readonly #models = new WeakMap<V, FluidTransform>()
   readonly #running = new Map<V, { spring: FakeSpring<V>; onEnd: (finished: boolean) => void }>()
   readonly #now: () => number
@@ -118,6 +129,22 @@ export class FakeFluid<V extends object = object> implements FluidApi<V> {
       at[key] = from[key] + (to[key] - from[key]) * springProgress(seconds, spring.duration, spring.dampingRatio, relative[key])
     }
     return at
+  }
+
+  shape(view: V, shape: FluidShape, spring: FluidSpring): void {
+    const from = this.#outlines.get(view)
+    if (from !== undefined && from.points.length !== shape.points.length) {
+      throw new Error(`shape: an outline must have the same number of points as the last (${from.points.length / 2}, not ${shape.points.length / 2})`)
+    }
+    const to = { ...shape, points: [...shape.points] }
+    this.#outlines.set(view, to)
+    this.shapes.push({ view, from, to, spring: { ...spring } })
+    this.log.push(`shape(${shape.points.length / 2} points)`)
+  }
+
+  /** The outline the view was last given. */
+  shapeOf(view: V): FluidShape | undefined {
+    return this.#outlines.get(view)
   }
 
   #end(view: V, finished: boolean): void {

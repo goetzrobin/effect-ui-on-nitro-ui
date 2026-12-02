@@ -1,1 +1,1 @@
-export { FakeFluid, type FakeFluidOptions, type FakeSpring } from './FakeFluid'
+export { FakeFluid, type FakeFluidOptions, type FakeShape, type FakeSpring } from './FakeFluid'

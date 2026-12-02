@@ -110,6 +110,18 @@ class HybridFluid : HybridFluidSpec() {
 
   override fun current(view: HybridViewSpec): FluidTransform = read(androidView(view))
 
+  // Outlines drawn under a view's content: a FluidShapeDrawable as the view's background.
+  private val outlines = WeakHashMap<View, FluidShapeDrawable>()
+
+  override fun shape(view: HybridViewSpec, shape: FluidShape, spring: FluidSpring) {
+    val target = androidView(view)
+    val density = target.resources.displayMetrics.density
+    val drawable = outlines.getOrPut(target) {
+      FluidShapeDrawable(density).also { target.background = it }
+    }
+    drawable.turnTo(shape, spring)
+  }
+
   private class Part(
     val property: DynamicAnimation.ViewProperty,
     val to: Double,

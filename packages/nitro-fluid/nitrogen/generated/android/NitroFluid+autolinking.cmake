@@ -14,6 +14,7 @@ target_include_directories(NitroFluid PRIVATE
 target_sources(NitroFluid PRIVATE
   "${CMAKE_CURRENT_LIST_DIR}/NitroFluidOnLoad.cpp"
   "${CMAKE_CURRENT_LIST_DIR}/../android/c++/JCallback_void_bool.cpp"
+  "${CMAKE_CURRENT_LIST_DIR}/../android/c++/JFluidShape.cpp"
   "${CMAKE_CURRENT_LIST_DIR}/../android/c++/JFluidSpring.cpp"
   "${CMAKE_CURRENT_LIST_DIR}/../android/c++/JFluidTransform.cpp"
   "${CMAKE_CURRENT_LIST_DIR}/../android/c++/JHybridFluidSpec.cpp"

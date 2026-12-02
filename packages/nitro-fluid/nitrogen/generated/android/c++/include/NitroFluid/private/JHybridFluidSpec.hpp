@@ -23,6 +23,7 @@
 #include <NitroFluid/private/JFluidSpring.hpp>
 #include <NitroFluid/private/JCallback_void_bool.hpp>
 #include <NitroModules/JNIConverter+Callback.hpp>
+#include <NitroFluid/private/JFluidShape.hpp>
 #include <NitroFluid/private/JHybridFluidSpec.hpp>
 #include <memory>
 // Forward declaration of `JHybridFluidSpec` to properly resolve imports.
@@ -81,6 +82,7 @@ namespace margelo::nitro::fluid {
     void spring(const jni::local_ref<margelo::nitro::renderer::JHybridViewSpecJavaPart>& view, const jni::local_ref<JFluidTransform>& to, const jni::local_ref<JFluidSpring>& spring, const jni::local_ref<JFluidTransform>& velocity, const jni::local_ref<JCallback<margelo::nitro::fluid::JCallback_void_bool::JavaPart>>& onEnd);
     jni::local_ref<JOptional<JFluidTransform>> stop(const jni::local_ref<margelo::nitro::renderer::JHybridViewSpecJavaPart>& view);
     jni::local_ref<JFluidTransform> current(const jni::local_ref<margelo::nitro::renderer::JHybridViewSpecJavaPart>& view);
+    void shape(const jni::local_ref<margelo::nitro::renderer::JHybridViewSpecJavaPart>& view, const jni::local_ref<JFluidShape>& shape, const jni::local_ref<JFluidSpring>& spring);
 
   public:
     // Constructor and static members

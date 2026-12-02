@@ -1,6 +1,6 @@
 import { Android, iOS, type HybridObject } from 'nitro-core'
 import type { View } from 'nitro-ui-renderer/hybrids'
-import type { FluidSpring, FluidTransform } from './types'
+import type { FluidShape, FluidSpring, FluidTransform } from './types'
 
 export * from '#nitro/Fluid'
 
@@ -24,4 +24,5 @@ export declare class Fluid extends HybridObject {
   spring(view: View, to: FluidTransform, spring: FluidSpring, velocity: FluidTransform, onEnd: (finished: boolean) => void): void
   stop(view: View): FluidTransform | undefined
   current(view: View): FluidTransform
+  shape(view: View, shape: FluidShape, spring: FluidSpring): void
 }

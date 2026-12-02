@@ -91,3 +91,29 @@ describe('FakeFluid', () => {
     expect(fluid.current(view).x).toBe(42)
   })
 })
+
+describe('FakeFluid shapes', () => {
+  const square = { points: [0, 0, 10, 0, 10, 10, 0, 10], fill: 0x112233ff, stroke: 0, lineWidth: 0 }
+  const diamond = { points: [5, 0, 10, 5, 5, 10, 0, 5], fill: 0x112233ff, stroke: 0, lineWidth: 0 }
+
+  it('the first shape is put there at once; the next turns from it as a spring', () => {
+    const fluid = new FakeFluid()
+    const view = {}
+    fluid.shape(view, square, SPRING)
+    expect(fluid.shapeOf(view)).toEqual(square)
+    expect(fluid.shapes).toEqual([{ view, from: undefined, to: square, spring: SPRING }])
+    fluid.shape(view, diamond, SPRING)
+    expect(fluid.shapes.at(-1)).toEqual({ view, from: square, to: diamond, spring: SPRING })
+    expect(fluid.shapeOf(view)).toEqual(diamond)
+  })
+
+  it('keeps each view apart, and refuses outlines with a different number of points', () => {
+    const fluid = new FakeFluid()
+    const one = {}
+    const two = {}
+    fluid.shape(one, square, SPRING)
+    fluid.shape(two, diamond, SPRING)
+    expect(fluid.shapeOf(one)).toEqual(square)
+    expect(() => fluid.shape(one, { ...square, points: [0, 0, 1, 1] }, SPRING)).toThrow(/same number of points/)
+  })
+})
