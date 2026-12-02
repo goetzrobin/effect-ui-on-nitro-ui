@@ -15,7 +15,7 @@ The code is in `packages/effect-ui-nitro/playground/chat/`:
 | `data.ts` | The Query and Commands the screen uses |
 | `markdown.ts` | The streaming markdown parser |
 | `markdownView.ts` | Markdown drawn with native views |
-| `follow.ts` | When the list keeps the newest message in view |
+| `follow.ts` | What the screen keeps for scrolling: the pinned message, Latest |
 | `thinkingDots.ts` | The thinking dots, for an app without the shader view |
 
 ## What the screen shows
@@ -40,20 +40,20 @@ The code is in `packages/effect-ui-nitro/playground/chat/`:
   thinking indicator: a short bar with a band of light moving across it
   and the word `Thinking`, drawn by the shader view. In an app without the
   shader view, three dots that fade in turn take its place.
-- **Latest.** A small button over the composer that shows when the list
-  has stopped following new content. Press it to follow again.
+- **Latest.** A small button over the composer that shows when the end of
+  the conversation is out of view. Press it to scroll there.
 - **Message menu.** Long-press a message for the system's context menu:
   Select (Deselect when it is selected) gives the message a border, and
   Reply puts the message, quoted with `> `, at the top of the field. In an
-  app without nitro-system's context menu, holding a message for half a
-  second selects it instead. There is nothing to do with a selected
+  app without nitro-system's context menu, UIKit's half-second long press
+  selects it instead. There is nothing to do with a selected
   message yet: Nitro UI has no pasteboard, so Copy is left out.
 
 What to try: open Chat, type a question and press Send. Your message
-shows at once, then the dots, then the reply word by word. Press Stop
-halfway through a second reply: the words stop and the line under the
-bubble says `Stopped.` Scroll up while a reply streams: the list stays where you put
-it, and Latest appears.
+shows at once and slides to the top of the list, then the dots, then the
+reply word by word in the space under it. Press Stop halfway through a
+second reply: the words stop and the line under the bubble says
+`Stopped.` More in [What to try](#what-to-try).
 
 ## How a reply flows
 
@@ -169,62 +169,166 @@ takes a font file bundled with the app). So:
 Styled runs in Nitro UI's label (an attributed string) would replace the
 word labels with one label per paragraph.
 
-## Following new content
+## Scrolling and the keyboard
 
-Nitro UI's list tells JavaScript nothing about scrolling: no offset, no
-"at the end", no drag events. It has an anchor (`setAnchorItemId`): a row
-the list keeps in place, here with its bottom edge at the bottom of the
-list, until a finger drags the list. The host now passes it through as
-the list's `anchor` prop.
+The Chat screen scrolls the way the ChatGPT and Claude apps do on iOS. The
+work is native, in `packages/nitro-chat-scroll`; JavaScript does nothing
+per frame.
 
-The rule (`follow.ts`):
+### What it does
 
-- The list follows from the start: the newest message is anchored. As a
-  reply grows, its bottom edge stays in view.
-- A finger on a message stops following. The list is not anchored while
-  the finger is down, and following stays off after it lifts, since the
-  list may have scrolled.
-- Send and Latest start following again. Each start has a new number, so
-  the anchor is sent again even when the newest message is the same.
+1. **Send.** Your message moves to the top of the list with a smooth
+   scroll, 8 points under the top. The space under it is left empty for
+   the reply. The reply streams into that space and nothing moves.
+2. **While the reply streams**, the list does not follow it. If it grows
+   past the bottom, it goes on under the composer and Latest appears; you
+   read from the top.
+3. **Your finger wins.** You can scroll at any time. A touch stops the
+   smooth scroll where it is (it is UIKit's own animated scroll).
+4. **The keyboard.** The composer sits on the keyboard and moves with it,
+   frame by frame. Dragging the list down pulls the keyboard down with
+   your finger (interactive dismissal), and the composer follows. When the
+   keyboard opens, what was at the bottom of the list stays in view.
+5. **Opening** the conversation shows its end, with no jump: the list is
+   hidden until it is there.
+6. **Reports.** The phone tells JavaScript where the list is (offset,
+   content height, visible height, the space, the keyboard's cover, at the
+   bottom or not, dragging or not): at most every 100 ms while it moves,
+   once after it stops, and at once when "at the bottom" changes. The
+   screen takes only "at the bottom", for Latest, so scrolling draws
+   nothing.
 
-Without scroll events, "at the end" means "has not touched the list since
-following last started". Someone who scrolls up and back down by hand is
-not followed until they press Latest. A touch on the empty part of a
-short list is not seen at all, but a short list has nothing to scroll.
+### The space under the reply
 
-## The keyboard
+```
+ ┌───────────── list ─────────────┐ ← offset: the top of what you see
+ │ ▸ your message  (8 pt under)   │
+ │   reply so far ...             │
+ │                                │ ← end of the messages (content height)
+ │   space                        │   space = max(0, viewport - 8
+ │   (empty, part of the bottom   │       - (your message + reply so far))
+ │    content inset)              │
+ ├────────────────────────────────┤ ← viewport ends
+ │   composer, keyboard  (cover)  │   bottom inset = cover + space
+ └────────────────────────────────┘
+```
+
+- The list can scroll no further than `content + space - viewport`, which
+  is exactly the offset that puts your message at the top. As the reply
+  grows by `d`, the content grows by `d` and the space shrinks by `d`, so
+  that limit, and the list, stay where they are.
+- Once the reply is taller than what is left of the viewport, the space
+  is 0 and the reply runs on below.
+- A message taller than 120 points shows only its last 120 points at the
+  top, so the reply has room.
+- When the keyboard opens over a pinned message, the space gives up the
+  keyboard's height first, so the message stays at the top.
+
+The sums are plain functions in `nitro-chat-scroll/src/math.ts`, with
+tests, and `ios/ChatScrollMath.swift` does the same sums line for line.
+
+### What runs where
+
+| Part | Where |
+|---|---|
+| The pin's smooth scroll, Latest's scroll | UIKit (`setContentOffset(animated:)`) |
+| The space, worked out again when the content or the list's size changes | Swift, on KVO of `contentSize` and `bounds` |
+| The composer on the keyboard | Swift: one UIView animation with the keyboard's own duration and curve moves the dock, the bottom inset and the offset together |
+| Interactive dismissal | UIKit (`keyboardDismissMode = .interactive`); while a finger drags with the keyboard up, a display link reads the keyboard layout guide each frame and moves the dock and the inset |
+| Opening at the end | Swift: the list holds its end until a finger drags it, a pin or Latest |
+| Where the list is, at the bottom or not | Swift, reported to JavaScript at most every 100 ms |
+| Which message to pin, when Latest is pressed, whether Latest shows | JavaScript (`follow.ts`): one Message per Send, per press, per change of "at the bottom" |
+
+### How it reaches the views
+
+Nitro UI's `ListView` reports nothing about scrolling, and its anchor
+cannot leave room for a reply. Its views can be reached, though: a Nitro
+module that takes a Nitro UI `View` as a parameter gets the UIView behind
+it (`view.view`), as nitro-fluid does. The list's UIView holds a
+UICollectionView, which the module finds and works on. It does not take
+the collection view's delegate (Nitro UI's list uses it); it observes
+`contentOffset`, `contentSize` and `bounds` with block KVO, adds itself as
+a target of the scroll view's own pan recogniser, and listens for
+`keyboardWillChangeFrame`. It finds the pinned row through the list's
+diffable data source by id, with the row index as a fallback. Chat no
+longer uses the list's anchor.
+
+The screen hands over the views with a Mount (`ScrollChat` in `chat.ts`)
+on its root. The Mount finds `chat-list` and `chat-dock` (the view that
+holds Latest, the notice, the attachment chip and the composer) and calls
+`ChatScroller.attach`, an Effect service with a live layer
+(`nitro-chat-scroll/effect/live`), a `none` layer and a fake. The list is
+always in the tree, 0 tall with no rows, and the empty line keeps its
+slot, so Effect UI never swaps the dock or the list for another native
+view while the module holds them.
+
+**Android** has a stub that says it does not handle the keyboard. The
+screen then pads itself from Nitro UI's keyboard inset, as before, and
+the list scrolls as Nitro UI's list does, with no reports and no Latest.
+
+### What to try
+
+On a phone, or on the simulator with the software keyboard on (I/O,
+Keyboard, Toggle Software Keyboard):
+
+1. **Send three messages**, each after the reply before it ends. Each
+   time your message should slide to the top and the reply fill in under
+   it, with nothing jumping. Before the third, scroll up: Send still
+   brings your message to the top.
+2. **Scroll while a reply streams.** Drag the list up and down while the
+   words come. It should follow your finger and never pull back. Latest
+   shows when the end is out of view; press it.
+3. **Drag the list to dismiss the keyboard.** Tap the field, then drag
+   the list down slowly: the keyboard should come down under your finger
+   with the composer on top of it. Let go halfway: it opens or closes,
+   and the composer goes with it.
+4. Leave Chat and open it again: it should open at the end.
+
+### What to check on a device
+
+- The composer stays on the keyboard frame by frame, opening, closing and
+  during a drag. The drag reads the keyboard layout guide each frame; that
+  is the part least certain to follow a finger.
+- Interactive dismissal starts when the finger reaches the keyboard, not
+  the composer (the composer is not the keyboard's accessory view).
+- The pin's scroll lands with the message 8 points under the top. A new
+  cell starts at the estimated 80 points; the scroll starts one run loop
+  turn after the row appears, once Nitro UI has sized it, but may still
+  land a little off.
+- No flash on opening: the list is hidden until its end is in place, and
+  shown after 0.8 s at most.
+- A touch during the pin's scroll stops it.
+- Latest shows and hides at the right moments, and nothing stutters while
+  scrolling.
+
+## The keyboard without the module
 
 The window's view controller reports the keyboard's inset
 (`ViewController.keyboardInset`, on every frame while the keyboard
-moves). The host passes it on as `natives.keyboard`. The screen listens
-with a Subscription and sets its bottom padding to the bottom safe area
-plus the inset, so the composer rides on top of the keyboard and the list
-gets shorter. With the newest message anchored, it stays in view as the
-list shrinks.
-
-Each step of the keyboard's movement is a Message and a draw of the Chat
-screen. Whether that keeps up with the keyboard on a phone is not known.
+moves). The host passes it on as `natives.keyboard`. When the scroll
+module does not handle the keyboard (Android, or an app without it), the
+screen listens with a Subscription and sets its bottom padding to the
+bottom safe area plus the inset, so the composer rides on top of the
+keyboard and the list gets shorter. Each step is a Message and a draw.
 
 ## Holding a message
 
-With nitro-system's context menu in the app (`hasContextMenu`), the row
-carries `.contextMenu(...)` with Select and Reply, and the hold timer
-below is off. Both answer the same long press of about half a second, so
-with both on, a long press would select the message and open the menu at
-once. The menu does more (Reply) and is what a person expects on iOS, so
-it wins where it exists; the timer stays for an app without it (Android
-today). Whether UIKit's menu and the row's no-delay recogniser get along
-inside a list cell is not yet seen on a device.
+A row has no press of its own that begins at once. Before December 2026
+each row had a long press with no delay (for `pressIn` and `pressOut`,
+which fed a half-second hold timer and the old follow rule). On a phone
+it took every touch before the list's pan and before taps inside the row,
+so the screen felt "pretty much unclickable" and scrolled badly. Now:
 
-Without the menu:
+- With nitro-system's context menu in the app (`hasContextMenu`), the row
+  carries `.contextMenu(...)` with Select and Reply and nothing else.
+  UIKit's context menu interaction lets the list scroll.
+- Without it (Android today), the row listens for `longPress`: UIKit's
+  own long press of half a second, which fails as soon as the finger
+  moves, so a drag scrolls. It selects the message.
 
-The row listens for `pressIn` and `pressOut` (a long press recogniser
-with no delay, which also tells the follow rule a finger is down). A
-Subscription waits half a second after `pressIn`; if the finger is still
-down, the message is selected. The host also has a `longPress` event (a
-UIKit long press of half a second), but a view with both recognisers
-would have the one with no delay take the touch first, so the row uses
-the timer.
+A test on the fake phone checks that no row has a press with no delay.
+The composer's buttons still have one (for `pressedStyle`); they are not
+in a scroll view.
 
 ## Thinking indicator
 
@@ -265,7 +369,8 @@ Commands (`AskMicrophone`, `StopListening`, `PickDocument` in
 | The server's answers | fake: three scripted markdown answers, in turn, with made up delays |
 | HTTP with NDJSON | real code, checked in Node against Effect's own HTTP server; not run on a phone |
 | Query cache, Commands, Stream Command | real Effect UI |
-| Native list, anchor, glass, keyboard inset, link opening | real Nitro UI calls on the phone, the fake phone in tests |
+| Native list, glass, keyboard inset, link opening | real Nitro UI calls on the phone, the fake phone in tests |
+| Scrolling, reply space, composer on the keyboard | `nitro-chat-scroll`'s Swift on iOS (never compiled yet), its fake in tests, a stub on Android |
 
 ## Tests
 
@@ -279,31 +384,46 @@ On the fake phone, in Node (`bun run test`):
   NDJSON and brings errors back.
 - `chat.test.ts`: history in the list; Send clears the field and shows
   the message at once; thinking dots until the first word; only the last
-  block is drawn again; earlier labels are not touched; Stop; the follow
-  rule; holding to select; links; the keyboard inset; the dots fade with
-  no draw.
+  block is drawn again; earlier labels are not touched; Stop; no row has
+  a press with no delay; holding (UIKit's long press) selects; links; the
+  dots fade with no draw.
+- `chatScroll.test.ts`, on nitro-chat-scroll's fake, with rows of known
+  height: the list and the dock go to the module and the list opens at
+  its end; the module lets go when the screen goes; Send pins the message
+  8 points under the top with a smooth scroll and the right space; the
+  space shrinks as the reply grows and reaches 0 while the list stays
+  put; streaming scrolls nothing and Latest shows once the reply runs
+  past the bottom; Latest after a drag scrolls to the end and hides;
+  scrolling back down hides it; with the module the keyboard moves the
+  dock, inset and offset together and the screen does not pad; without
+  it the screen pads from the inset.
 - `chatConnections.test.ts`: the shader indicator with the shader view
   and the dots without it, also through the App; Mic filling the field
   from the fake speech stream, a second press, a refusal and Send while
   listening; the attachment chip, Remove, a cancel, and the sent message
-  carrying the line; the context menu's Select and Reply, and no hold
-  timer beside it.
+  carrying the line; the context menu's Select and Reply, and no
+  recogniser on a row beside the menu.
 - `anchor.test.ts`: the host sends the anchor after the snapshot, only
   when it changes, and the long press event.
 
 In `app/`, `bun run smoke` opens Chat in the real bundle, sends a
 message, sees the shader indicator, waits for the streamed reply, then
-uses Mic and Attach, sends again, and picks Reply from a message's menu.
+checks that the list and dock went to the scroll module (its fake) and
+that the message was pinned, then uses Mic and Attach, sends again, and
+picks Reply from a message's menu.
+
+In `packages/nitro-chat-scroll` (`bun run test`): the sums in `math.ts`
+(the space, the pinned offset, the bottom, the keyboard, the throttle),
+the Effect service (attach and let go, a newer attach wins, reports as a
+stream) and the fake.
 
 ## What still needs a device
 
-- Whether the anchor keeps the growing reply's bottom edge in view
-  smoothly, and whether a drag lets go of it as the source says.
-- Whether the rows' no-delay long press lets the list start scrolling.
-  If it does not, the follow rule and selection need another way to see
-  a touch.
-- Whether a Message and a draw on every frame of the keyboard's movement
-  keeps the composer on the keyboard.
+- Everything in [What to check on a device](#what-to-check-on-a-device),
+  after the first build of `nitro-chat-scroll`'s Swift.
+- That taps on messages, links and the composer register at once, and a
+  drag that starts on a message scrolls (the rows' no-delay press is
+  gone).
 - Whether the multiline field grows and stops at its maximum height, and
   scrolls inside after that.
 - Word labels in a wrapping row: whether lines break and space as a
@@ -311,8 +431,7 @@ uses Mic and Attach, sends again, and picks Reply from a message's menu.
 - Streaming over HTTP on the phone: `nitro-networking`'s body stream,
   its headers, and NDJSON lines split across chunks.
 - `Linking.openURL` for links.
-- The context menu on a row in a list cell, beside the row's no-delay
-  press recogniser.
+- The context menu on a row in a list cell.
 - Speech into the field on a phone (the simulator has no microphone
   input worth testing), and the file picker's sheet over the keyboard.
 - Liquid Glass on the composer over the list.

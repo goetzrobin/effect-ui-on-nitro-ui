@@ -45,7 +45,7 @@ bun run native
 ```
 
 `bun run native` should end with
-`Prepared EuiNitro: resolved framework sources and 5 app modules.`
+`Prepared EuiNitro: resolved framework sources and 6 app modules.`
 It keeps an `ios/` folder that is already there and adds the microphone,
 speech, camera and photo permission texts to it.
 
@@ -123,6 +123,16 @@ Nitrogen generated, which have not been built either.
 - `android/src/main/java/com/margelo/nitro/fluid/HybridFluid.kt`
 - 39 generated files in `nitrogen/generated`
 
+`packages/nitro-chat-scroll` (Chat's scrolling and keyboard, see
+[CHAT.md](CHAT.md#scrolling-and-the-keyboard)):
+
+- `Package.swift`
+- `ios/HybridChatScroll.swift`
+- `ios/ChatScrollController.swift`
+- `ios/ChatScrollMath.swift`
+- `android/src/main/java/com/margelo/nitro/chatscroll/HybridChatScroll.kt` (a stub)
+- 46 generated files in `nitrogen/generated`
+
 The note index and Liquid Glass have been built before, on the simulator.
 
 ## The five biggest risks
@@ -168,7 +178,7 @@ The note index and Liquid Glass have been built before, on the simulator.
 
 ## What to report back
 
-1. Did `bun run native` say `5 app modules`?
+1. Did `bun run native` say `6 app modules`?
 2. Did Xcode build? If not, copy the first red error: the file name, the
    line number and the message.
 3. For each screen in the menu: opens, works, looks wrong, or crashes.
