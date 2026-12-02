@@ -32,6 +32,8 @@ export const screens = [
   { screen: 'NativeChat', title: 'Native chat', what: 'The same chat in one native view: list, keyboard and composer.' },
   { screen: 'Fluid', title: 'Fluid', what: 'Throw, flip and snap: springs that keep the finger\'s speed.' },
   { screen: 'Breathing', title: 'Breathing', what: 'A shader orb that eases on its own; JavaScript acts once per phase.' },
+  { screen: 'DotSphere', title: 'Dot sphere', what: 'Box or 4-7-8 on a turning sphere of dots, drawn on the GPU.' },
+  { screen: 'Flower', title: 'Flower breathing', what: 'The physiological sigh: rings of dots that open and loosen.' },
   { screen: 'MoodMap', title: 'Mood map', what: 'Slide a field of feelings; one settles in the middle and changes shape.' },
   { screen: 'Tracking', title: 'Tracking', what: 'Follow the marked dots: JavaScript moves them every frame.' },
   { screen: 'System', title: 'System', what: 'Sheet, context menu, speech, a document and the camera.' },
@@ -117,6 +119,26 @@ export const App = Nitro.component({
           return Shaders(h, { props: { shaderSupport: h.props.shaderSupport } })
         case 'Breathing':
           return Breathing(h, { props: { shaderSupport: h.props.shaderSupport } })
+        case 'DotSphere':
+          return Breathing(h, {
+            props: {
+              shaderSupport: h.props.shaderSupport,
+              form: 'sphere',
+              caption:
+                h.props.shaderSupport === 'gpu'
+                  ? 'A few hundred dots, turned and shaded on the GPU. JavaScript sends one target per phase.'
+                  : 'No GPU shaders here: the orb stands in for the sphere.',
+            },
+          })
+        case 'Flower':
+          return Breathing(h, {
+            props: {
+              shaderSupport: h.props.shaderSupport,
+              form: 'bloom',
+              patterns: ['sigh'],
+              caption: 'In through the nose, a little more on top, then slowly out through the mouth. Four rounds.',
+            },
+          })
         case 'Tracking':
           return Tracking(h, { props: { seed: h.props.seed } })
         case 'System':
