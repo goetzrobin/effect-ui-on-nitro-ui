@@ -80,6 +80,16 @@ final class HybridSpeechRecognizer: HybridSpeechRecognizerSpec {
 
     let input = engine.inputNode
     let format = input.outputFormat(forBus: 0)
+    // With no working microphone (often the simulator) the format is 0 Hz or
+    // 0 channels, and installTap raises an Objective-C exception that Swift
+    // cannot catch. Fail with an error JavaScript can show instead.
+    guard format.sampleRate > 0, format.channelCount > 0 else {
+      self.request = nil
+      try? audio.setActive(false, options: .notifyOthersOnDeactivation)
+      throw RuntimeError("No microphone input is available. On the simulator, check the Mac's microphone access, or try on a phone.")
+    }
+    // A tap left from an earlier session also raises an exception.
+    input.removeTap(onBus: 0)
     input.installTap(onBus: 0, bufferSize: 1024, format: format) { buffer, _ in
       request.append(buffer)
     }
