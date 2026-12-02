@@ -8,8 +8,8 @@ import { resolve } from 'node:path'
 
 /** iOS shows these words when it asks the person. Without them the app is killed on first use. */
 export const usageStrings: ReadonlyArray<readonly [key: string, text: string]> = [
-  ['NSMicrophoneUsageDescription', 'The System screen listens to you to turn speech into text.'],
-  ['NSSpeechRecognitionUsageDescription', 'The System screen turns what you say into text.'],
+  ['NSMicrophoneUsageDescription', 'The System and Chat screens listen to you to turn speech into text.'],
+  ['NSSpeechRecognitionUsageDescription', 'The System and Chat screens turn what you say into text.'],
   ['NSCameraUsageDescription', 'The System screen shows the camera and takes a photo.'],
   ['NSPhotoLibraryUsageDescription', 'The System screen can pick an image to read.'],
 ]
