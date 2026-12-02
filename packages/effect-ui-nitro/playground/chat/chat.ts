@@ -44,9 +44,6 @@ import { Markdown, MarkdownEvents } from './markdownView.ts'
 import { attachmentLine, type ChatMessage } from './rpc.ts'
 import { thinkingDots } from './thinkingDots.ts'
 
-/** How long a finger rests on a message before it is selected, in ms. */
-export const HOLD_MS = 500
-
 // ROWS
 
 const Row = Schema.Struct({
@@ -58,7 +55,6 @@ const Row = Schema.Struct({
   /** No word yet: show the thinking dots. */
   isWaiting: Schema.Boolean,
   isSelected: Schema.Boolean,
-  isPressed: Schema.Boolean,
   /** A line under the message: why a reply stopped. Empty for none. */
   note: Schema.String,
   /** Draw the thinking indicator with the shader view, not the dots. */
@@ -69,13 +65,12 @@ const Row = Schema.Struct({
 type Row = typeof Row.Type
 
 const RowMessage = UiSchema.TaggedEnum({
-  PressedIn: {},
-  PressedOut: {},
+  Held: {},
   OpenedLink: { href: Schema.String },
   ChoseAction: { action: Schema.String },
 })
 export const RowEvent = UiSchema.TaggedEnum({
-  Touched: { id: Schema.String, isDown: Schema.Boolean },
+  Held: { id: Schema.String },
   OpenedLink: { href: Schema.String },
   Chose: { id: Schema.String, action: Schema.String },
 })
@@ -95,8 +90,7 @@ export const MessageRow = Nitro.component({
 }).make({
   init: () => ({}),
   update: {
-    PressedIn: $ => $.emit(RowEvent.Touched({ id: $.props.item.id, isDown: true })),
-    PressedOut: $ => $.emit(RowEvent.Touched({ id: $.props.item.id, isDown: false })),
+    Held: $ => $.emit(RowEvent.Held({ id: $.props.item.id })),
     OpenedLink: ($, { href }) => $.emit(RowEvent.OpenedLink({ href })),
     ChoseAction: ($, { action }) => $.emit(RowEvent.Chose({ id: $.props.item.id, action })),
   },
@@ -104,14 +98,17 @@ export const MessageRow = Nitro.component({
     const row = h.props.item
     const isUser = row.role === 'user'
     const color = isUser ? Look.PAPER : Look.INK
-    return h.pressable
+    // A row has no press of its own: a recogniser that begins at once would
+    // take the touch before the list could scroll. With the menu, its
+    // interaction is the only one; without it, UIKit's half-second long
+    // press, which fails as soon as the finger moves.
+    const row_ = h.pressable
       .testId(`row-${row.id}`)
       .layout({ paddingHorizontal: 12, paddingVertical: 5, alignItems: isUser ? 'flex-end' : 'stretch', gap: 4 })
-      .on('pressIn', RowMessage.PressedIn())
-      .on('pressOut', RowMessage.PressedOut())
-      .contextMenu(row.hasMenu ? rowActions(row.isSelected) : [])
-      .on('contextAction', ({ id }) => RowMessage.ChoseAction({ action: id }))
-      .children(
+    const held = row.hasMenu
+      ? row_.contextMenu(rowActions(row.isSelected)).on('contextAction', ({ id }) => RowMessage.ChoseAction({ action: id }))
+      : row_.on('longPress', RowMessage.Held())
+    return held.children(
         h.view
           .testId(`bubble-${row.id}`)
           .layout({ paddingHorizontal: 14, paddingVertical: 10, borderWidth: row.isSelected ? 2 : 0, ...(isUser ? { maxWidth: 300 } : {}) })
@@ -120,7 +117,6 @@ export const MessageRow = Nitro.component({
             borderColor: Look.DIM,
             cornerRadius: 18,
             cornerCurve: 'continuous',
-            opacity: row.isPressed ? 0.8 : 1,
           })
           .children(
             isUser
@@ -186,10 +182,6 @@ const Model = Schema.Struct({
   isSending: Schema.Boolean,
   reply: Schema.NullOr(Reply),
   follow: FollowState,
-  /** The row a finger is on, and which touch this is, for the hold timer. */
-  touch: Schema.NullOr(Schema.Struct({ id: Schema.String, n: Schema.Number })),
-  touches: Schema.Number,
-  pressedId: Schema.NullOr(Schema.String),
   selectedId: Schema.NullOr(Schema.String),
   keyboardInset: Schema.Number,
   /** A line over the composer: why a message was not sent. Empty for none. */
@@ -212,7 +204,6 @@ export const ChatMessages = UiSchema.TaggedEnum({
   GotPiece: { replyId: Schema.String, text: Schema.String, isDone: Schema.Boolean },
   FailedReply: { replyId: Schema.String, reason: Schema.String },
   PressedStop: {},
-  TouchedRow: { id: Schema.String, isDown: Schema.Boolean },
   HeldRow: { id: Schema.String },
   PressedLatest: {},
   OpenedLink: { href: Schema.String },
@@ -234,8 +225,6 @@ type ChatMessages = typeof ChatMessages.Type
 export const ChatProps = Schema.Struct({
   /** Space under the composer when the keyboard is down: the phone's bottom safe area. */
   bottomInset: Schema.Number,
-  /** How long a finger rests on a message to select it, in ms. Not used with the context menu. */
-  holdMs: Schema.Number,
   /** How the phone draws the `shader` element. `none` (the default) shows the thinking dots. */
   shaderSupport: Schema.optional(ShaderSupport),
   /** Whether nitro-system's context menu is in the app. Default false: holding selects. */
@@ -264,7 +253,6 @@ export const rowsOf = (history: ReadonlyArray<ChatMessage>, model: Model, option
     isStreaming: false,
     isWaiting: false,
     isSelected: model.selectedId === message.id,
-    isPressed: model.pressedId === message.id,
     note: reply !== null && reply.replyId === message.id ? noteOf(reply) : '',
   }))
   if (reply !== null && !history.some(message => message.id === reply.replyId)) {
@@ -276,7 +264,6 @@ export const rowsOf = (history: ReadonlyArray<ChatMessage>, model: Model, option
       isStreaming: isStreaming(reply),
       isWaiting: reply.status === 'waiting',
       isSelected: model.selectedId === reply.replyId,
-      isPressed: model.pressedId === reply.replyId,
       note: noteOf(reply),
     })
   }
@@ -300,12 +287,6 @@ const keyboard = Subscription.make('Chat/keyboard', [], () =>
     }),
   ),
 )
-
-/** Selects the row once the finger has rested on it for `ms`. A new touch is a new timer. */
-const holdTimer = (touch: { readonly id: string; readonly n: number }, ms: number) =>
-  Subscription.make('Chat/hold', [touch.n], () =>
-    Stream.fromEffect(Effect.as(Effect.sleep(ms), ChatMessages.HeldRow({ id: touch.id }))),
-  )
 
 /** One speech session per press of Mic. Taking it off (Send, leaving the screen) cancels it. */
 const listening = (run: number) =>
@@ -354,9 +335,6 @@ export const Chat = Nitro.component({
     isSending: false,
     reply: null,
     follow: Follow.initial,
-    touch: null,
-    touches: 0,
-    pressedId: null,
     selectedId: null,
     keyboardInset: 0,
     notice: '',
@@ -414,18 +392,7 @@ export const Chat = Nitro.component({
       if (reply === null || !isStreaming(reply)) return $.model
       return $.evolve({ reply: { ...reply, status: 'stopped' as const } }).run(Command.interrupt(StreamReply))
     },
-    TouchedRow: ($, { id, isDown }) =>
-      isDown
-        ? $.evolve({
-            follow: Follow.touched,
-            // With the context menu, the long press is the menu's: no hold timer.
-            touch: $.props.hasContextMenu === true ? null : { id, n: $.model.touches + 1 },
-            touches: n => n + 1,
-            pressedId: id,
-          })
-        : $.evolve({ follow: Follow.released, touch: null, pressedId: null }),
-    HeldRow: ($, { id }) =>
-      $.model.touch?.id !== id ? $.model : $.evolve({ selectedId: selected => (selected === id ? null : id), touch: null }),
+    HeldRow: ($, { id }) => $.evolve({ selectedId: selected => (selected === id ? null : id) }),
     PressedLatest: $ => $.evolve({ follow: Follow.resumed }),
     OpenedLink: ($, { href }) => $.run(OpenLink.make({ href }).pipe(Command.asNoop)),
     ChangedKeyboard: ($, { inset }) => (inset === $.model.keyboardInset ? $.model : $.evolve({ keyboardInset: inset })),
@@ -479,9 +446,8 @@ export const Chat = Nitro.component({
     PickFailed: ($, { message }) => $.evolve({ notice: () => message }),
     PressedRemoveAttachment: $ => $.evolve({ attachment: null }),
   },
-  subscriptions: ({ model, props }) => [
+  subscriptions: ({ model }) => [
     keyboard,
-    model.touch !== null && holdTimer(model.touch, props.holdMs),
     (model.listening === 'listening' || model.listening === 'stopping') && listening(model.listenRun),
   ],
   view: (h, model) => {
@@ -505,8 +471,8 @@ export const Chat = Nitro.component({
             .on('rowEvent', event => {
               const tagged = event as typeof RowEvent.Type
               switch (tagged._tag) {
-                case 'Touched':
-                  return ChatMessages.TouchedRow({ id: tagged.id, isDown: tagged.isDown })
+                case 'Held':
+                  return ChatMessages.HeldRow({ id: tagged.id })
                 case 'Chose':
                   return ChatMessages.ChoseRowAction({ id: tagged.id, action: tagged.action })
                 default:

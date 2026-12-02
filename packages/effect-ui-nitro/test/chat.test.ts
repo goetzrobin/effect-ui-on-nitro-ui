@@ -11,12 +11,10 @@ import { stats } from '../playground/chat/markdownView.ts'
 import { ChatClient, type ChatMessage } from '../playground/chat/rpc.ts'
 import { type FakeOptions, fakeServer, wordsOf } from '../playground/chat/server.ts'
 import { fakeLayout } from '../src/testing/FakeLayout.ts'
-import type { FakeView } from '../src/testing/FakeNitro.ts'
+import type { FakeLongPress, FakeView } from '../src/testing/FakeNitro.ts'
 import * as NitroTest from '../src/testing/NitroTest.ts'
 
 const run = <A>(effect: Effect.Effect<A, never, any>): Promise<A> => Effect.runPromise(Effect.scoped(effect) as Effect.Effect<A>)
-
-const HOLD_MS = 30
 
 const HISTORY: ReadonlyArray<ChatMessage> = [
   { id: 'u0', role: 'user', text: 'How long should I rest?' },
@@ -29,7 +27,7 @@ const mountChat = (options: FakeOptions = {}) =>
     const server = fakeServer({ firstWordMs: 0, wordMs: [0, 0], ...options })
     const services = ChatServices.pipe(Layer.provideMerge(ChatClient.inProcess(server.layer)))
     const context = yield* Layer.build(services)
-    const app = yield* NitroTest.mount(Chat, { bottomInset: 34, holdMs: HOLD_MS }).pipe(Effect.provideContext(context as never))
+    const app = yield* NitroTest.mount(Chat, { bottomInset: 34 }).pipe(Effect.provideContext(context as never))
     // The history query answers after the first draw.
     yield* app.settle
     return { app, server }
@@ -170,83 +168,30 @@ describe('following new content', () => {
         expect(list.anchor).toBe('reply-1@1')
       }),
     ))
-
-  it('stops while a finger is on the conversation and after, until Latest', () =>
-    run(
-      Effect.gen(function* () {
-        const { app } = yield* mountChat({ history: HISTORY })
-        const list = app.view('chat-list')
-        expect(app.has('chat-latest')).toBe(false)
-        app.phone.touch(app.view('row-a0'), 'down')
-        yield* app.settle
-        expect(list.anchor).toBeUndefined()
-        app.phone.touch(app.view('row-a0'), 'up')
-        yield* app.settle
-        expect(list.anchor).toBeUndefined()
-        yield* app.press('chat-latest')
-        expect(list.anchor).toBe('a0@1')
-        expect(app.has('chat-latest')).toBe(false)
-      }),
-    ))
-
-  it('does not follow a reply that streams in after the person scrolled away', () =>
-    run(
-      Effect.gen(function* () {
-        const { app } = yield* mountChat({ history: HISTORY, firstWordMs: 40, answers: ['A long answer.'] })
-        yield* sendText(app, 'Go')
-        const list = app.view('chat-list')
-        app.phone.touch(app.view('row-u0'), 'down')
-        list.drag()
-        app.phone.touch(app.view('row-u0'), 'up')
-        expect(yield* until(app, () => app.has('composer-send'), 400)).toBe(true)
-        expect(list.anchor).toBeUndefined()
-      }),
-    ))
-
-  it('starts again when the person sends, even after a drag on the same newest row', () =>
-    run(
-      Effect.gen(function* () {
-        const { app } = yield* mountChat({ history: HISTORY, answers: ['Yes.'] })
-        const list = app.view('chat-list')
-        app.phone.touch(app.view('row-a0'), 'down')
-        app.phone.touch(app.view('row-a0'), 'up')
-        yield* app.settle
-        yield* sendText(app, 'More')
-        expect(list.anchor).toBe('reply-1@1')
-      }),
-    ))
 })
 
 describe('message actions', () => {
-  it('a finger held on a message selects it, and held again lets it go', () =>
+  it('no row has a press that begins at once: it would take the touch before the list could scroll', () =>
     run(
       Effect.gen(function* () {
         const { app } = yield* mountChat({ history: HISTORY })
-        const hold = Effect.gen(function* () {
-          app.phone.touch(app.view('row-a0'), 'down')
-          yield* wait(HOLD_MS + 20)
-          yield* app.settle
-          app.phone.touch(app.view('row-a0'), 'up')
-          yield* app.settle
-        })
-        yield* hold
-        expect(app.view('bubble-a0').borderWidth).toBe(2)
-        yield* hold
-        expect(app.view('bubble-a0').borderWidth).toBe(0)
+        for (const id of ['row-u0', 'row-a0']) {
+          const presses = app.view(id).recognizers.filter(each => each.kind === 'LongPress').map(each => (each as FakeLongPress).minimumPressDuration)
+          expect(presses).toEqual([0.5])
+          expect(app.view(id).recognizers.some(each => each.kind === 'Pan' || each.kind === 'Tap')).toBe(false)
+        }
       }),
     ))
 
-  it('a short touch does not select, and the bubble looks pressed only while the finger is down', () =>
+  it("holding a message (UIKit's half-second long press) selects it, and holding it again lets it go", () =>
     run(
       Effect.gen(function* () {
         const { app } = yield* mountChat({ history: HISTORY })
-        app.phone.touch(app.view('row-a0'), 'down')
+        app.phone.hold(app.view('row-a0'))
         yield* app.settle
-        expect(app.view('bubble-a0').opacity).toBe(0.8)
-        app.phone.touch(app.view('row-a0'), 'up')
-        yield* wait(HOLD_MS + 20)
+        expect(app.view('bubble-a0').borderWidth).toBe(2)
+        app.phone.hold(app.view('row-a0'))
         yield* app.settle
-        expect(app.view('bubble-a0').opacity).toBe(1)
         expect(app.view('bubble-a0').borderWidth).toBe(0)
       }),
     ))

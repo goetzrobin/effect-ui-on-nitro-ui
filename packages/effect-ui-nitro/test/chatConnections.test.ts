@@ -20,8 +20,6 @@ import * as NitroTest from '../src/testing/NitroTest.ts'
 
 const run = <A>(effect: Effect.Effect<A, never, any>): Promise<A> => Effect.runPromise(Effect.scoped(effect) as Effect.Effect<A>)
 
-const HOLD_MS = 30
-
 const HISTORY: ReadonlyArray<ChatMessage> = [
   { id: 'u0', role: 'user', text: 'How long should I rest?' },
   { id: 'a0', role: 'assistant', text: '## Rest\n\nTake **one day** off.' },
@@ -42,7 +40,6 @@ const mountChat = (options: MountOptions = {}) =>
     const context = yield* Layer.build(services)
     const app = yield* NitroTest.mount(Chat, {
       bottomInset: 34,
-      holdMs: HOLD_MS,
       ...(shaderSupport === undefined ? {} : { shaderSupport }),
       ...(hasContextMenu === undefined ? {} : { hasContextMenu }),
     }).pipe(Effect.provideContext(context as never))
@@ -265,18 +262,11 @@ describe('the context menu on a message', () => {
       }),
     ))
 
-  it('with the menu, holding a message does not also select it', () =>
+  it('with the menu, a row has no recogniser of its own, so a drag that starts on it scrolls the list', () =>
     run(
       Effect.gen(function* () {
         const { app } = yield* mountChat({ history: HISTORY, hasContextMenu: true })
-        const row = app.view('row-u0')
-        app.phone.touch(row, 'down')
-        yield* app.settle
-        yield* wait(HOLD_MS * 3)
-        yield* app.settle
-        app.phone.touch(row, 'up')
-        yield* app.settle
-        expect(app.view('bubble-u0').borderWidth).toBe(0)
+        for (const id of ['row-u0', 'row-a0']) expect(app.view(id).recognizers.map(each => each.kind)).toEqual([])
       }),
     ))
 
@@ -285,10 +275,7 @@ describe('the context menu on a message', () => {
       Effect.gen(function* () {
         const { app } = yield* mountChat({ history: HISTORY })
         expect(app.view('row-u0').menu).toBeUndefined()
-        const row = app.view('row-u0')
-        app.phone.touch(row, 'down')
-        yield* app.settle
-        yield* wait(HOLD_MS * 3)
+        app.phone.hold(app.view('row-u0'))
         yield* app.settle
         expect(app.view('bubble-u0').borderWidth).toBe(2)
       }),
