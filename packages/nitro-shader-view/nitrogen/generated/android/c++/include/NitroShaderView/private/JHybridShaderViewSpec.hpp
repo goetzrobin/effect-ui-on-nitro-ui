@@ -76,6 +76,12 @@ namespace margelo::nitro::shader {
     void setIntensity(jdouble intensity);
     jboolean getPaused();
     void setPaused(jboolean paused);
+    jdouble getCount();
+    void setCount(jdouble count);
+    jdouble getDotSize();
+    void setDotSize(jdouble dotSize);
+    jboolean getIdle();
+    void setIdle(jboolean idle);
 
   public:
     // Methods

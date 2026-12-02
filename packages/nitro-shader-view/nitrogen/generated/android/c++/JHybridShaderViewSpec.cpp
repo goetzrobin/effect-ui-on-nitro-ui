@@ -35,6 +35,9 @@ namespace margelo::nitro::shader {
       clazz.registerHybridProperty("backdrop", &JHybridShaderViewSpec::getBackdrop, &JHybridShaderViewSpec::setBackdrop);
       clazz.registerHybridProperty("intensity", &JHybridShaderViewSpec::getIntensity, &JHybridShaderViewSpec::setIntensity);
       clazz.registerHybridProperty("paused", &JHybridShaderViewSpec::getPaused, &JHybridShaderViewSpec::setPaused);
+      clazz.registerHybridProperty("count", &JHybridShaderViewSpec::getCount, &JHybridShaderViewSpec::setCount);
+      clazz.registerHybridProperty("dotSize", &JHybridShaderViewSpec::getDotSize, &JHybridShaderViewSpec::setDotSize);
+      clazz.registerHybridProperty("idle", &JHybridShaderViewSpec::getIdle, &JHybridShaderViewSpec::setIdle);
       clazz.registerHybridMethod("setPhaseTarget", &JHybridShaderViewSpec::setPhaseTarget);
       clazz.registerHybridConstructor(&JHybridShaderViewSpec::constructor);
       clazz.registerStaticHybridProperty("isGpu", &JHybridShaderViewSpec::getIsGpu);
@@ -120,6 +123,33 @@ namespace margelo::nitro::shader {
   void JHybridShaderViewSpec::setPaused(jboolean paused) {
     static const auto __method = CxxPart::getClass()->getNonvirtualMethod<void(jboolean /* paused */)>("setPaused");
     __method(_javaPart, CxxPart::getClass(), paused);
+  }
+  jdouble JHybridShaderViewSpec::getCount() {
+    static const auto __method = CxxPart::getClass()->getNonvirtualMethod<jdouble()>("getCount");
+    auto __result = __method(_javaPart, CxxPart::getClass());
+    return __result;
+  }
+  void JHybridShaderViewSpec::setCount(jdouble count) {
+    static const auto __method = CxxPart::getClass()->getNonvirtualMethod<void(jdouble /* count */)>("setCount");
+    __method(_javaPart, CxxPart::getClass(), count);
+  }
+  jdouble JHybridShaderViewSpec::getDotSize() {
+    static const auto __method = CxxPart::getClass()->getNonvirtualMethod<jdouble()>("getDotSize");
+    auto __result = __method(_javaPart, CxxPart::getClass());
+    return __result;
+  }
+  void JHybridShaderViewSpec::setDotSize(jdouble dotSize) {
+    static const auto __method = CxxPart::getClass()->getNonvirtualMethod<void(jdouble /* dotSize */)>("setDotSize");
+    __method(_javaPart, CxxPart::getClass(), dotSize);
+  }
+  jboolean JHybridShaderViewSpec::getIdle() {
+    static const auto __method = CxxPart::getClass()->getNonvirtualMethod<jboolean()>("getIdle");
+    auto __result = __method(_javaPart, CxxPart::getClass());
+    return __result;
+  }
+  void JHybridShaderViewSpec::setIdle(jboolean idle) {
+    static const auto __method = CxxPart::getClass()->getNonvirtualMethod<void(jboolean /* idle */)>("setIdle");
+    __method(_javaPart, CxxPart::getClass(), idle);
   }
 
   // Methods

@@ -58,6 +58,30 @@ namespace margelo::nitro::shader {
     return _swiftPart.setPaused(paused);
   }
 
+  double HybridShaderViewSpecSwift::getCount() {
+    return _swiftPart.getCount();
+  }
+
+  void HybridShaderViewSpecSwift::setCount(double count) {
+    return _swiftPart.setCount(count);
+  }
+
+  double HybridShaderViewSpecSwift::getDotSize() {
+    return _swiftPart.getDotSize();
+  }
+
+  void HybridShaderViewSpecSwift::setDotSize(double dotSize) {
+    return _swiftPart.setDotSize(dotSize);
+  }
+
+  bool HybridShaderViewSpecSwift::getIdle() {
+    return _swiftPart.getIdle();
+  }
+
+  void HybridShaderViewSpecSwift::setIdle(bool idle) {
+    return _swiftPart.setIdle(idle);
+  }
+
   // Methods
 
   void HybridShaderViewSpecSwift::setPhaseTarget(double target, double seconds) {
@@ -90,6 +114,9 @@ namespace margelo::nitro::shader {
       clazz.registerHybridProperty("backdrop", &HybridShaderViewSpecSwift::getBackdrop, &HybridShaderViewSpecSwift::setBackdrop);
       clazz.registerHybridProperty("intensity", &HybridShaderViewSpecSwift::getIntensity, &HybridShaderViewSpecSwift::setIntensity);
       clazz.registerHybridProperty("paused", &HybridShaderViewSpecSwift::getPaused, &HybridShaderViewSpecSwift::setPaused);
+      clazz.registerHybridProperty("count", &HybridShaderViewSpecSwift::getCount, &HybridShaderViewSpecSwift::setCount);
+      clazz.registerHybridProperty("dotSize", &HybridShaderViewSpecSwift::getDotSize, &HybridShaderViewSpecSwift::setDotSize);
+      clazz.registerHybridProperty("idle", &HybridShaderViewSpecSwift::getIdle, &HybridShaderViewSpecSwift::setIdle);
       clazz.registerStaticHybridProperty("isGpu", &HybridShaderViewSpecSwift::getIsGpu);
       clazz.registerHybridMethod("setPhaseTarget", &HybridShaderViewSpecSwift::setPhaseTarget);
       clazz.registerHybridConstructor(&HybridShaderViewSpecSwift::constructor);

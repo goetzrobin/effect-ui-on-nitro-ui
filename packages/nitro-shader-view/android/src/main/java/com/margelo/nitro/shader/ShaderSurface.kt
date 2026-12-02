@@ -22,11 +22,28 @@ internal class ShaderSurface(context: Context) : NitroViewGroup(context), Choreo
       invalidate()
     }
   var color = floatArrayOf(0.07f, 0.07f, 0.07f, 1f)
-    set(value) { field = value; invalidate() }
+    set(value) {
+      // Once the view has drawn, a new colour eases in from what is on screen.
+      colorFrom = if (hasDrawn) colorShown(field) else value
+      colorSince = clock.seconds
+      field = value
+      invalidate()
+    }
   var backdrop = floatArrayOf(1f, 1f, 1f, 1f)
     set(value) { field = value; invalidate() }
   var intensity = 1f
     set(value) { field = value; invalidate() }
+  var count = 300f
+    set(value) { field = value; invalidate() }
+  var dotSize = 0.012f
+    set(value) { field = value; invalidate() }
+  var idle = false
+    set(value) { field = value; invalidate() }
+
+  private var colorFrom = floatArrayOf(0.07f, 0.07f, 0.07f, 1f)
+  private var colorSince = -100.0
+  private var hasDrawn = false
+  private val visible = android.graphics.Rect()
 
   private val clock = ShaderClock()
   private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -68,8 +85,16 @@ internal class ShaderSurface(context: Context) : NitroViewGroup(context), Choreo
 
   override fun doFrame(frameTimeNanos: Long) {
     if (!ticking) return
-    invalidate()
+    // Out of sight (a card scrolled away): ask for the next frame but draw nothing.
+    if (isShown && getGlobalVisibleRect(visible)) invalidate() else clock.tick()
     Choreographer.getInstance().postFrameCallback(this)
+  }
+
+  /** The colour on screen now: eased from the last one towards `target`. */
+  private fun colorShown(target: FloatArray = color): FloatArray {
+    val t = ((clock.seconds - colorSince) / COLOR_SECONDS).coerceIn(0.0, 1.0).toFloat()
+    val k = t * t * (3 - 2 * t)
+    return FloatArray(4) { colorFrom[it] + (target[it] - colorFrom[it]) * k }
   }
 
   override fun onDraw(canvas: Canvas) {
@@ -85,8 +110,13 @@ internal class ShaderSurface(context: Context) : NitroViewGroup(context), Choreo
     made.setFloatUniform("time", (clock.seconds % 3600.0).toFloat())
     made.setFloatUniform("phase", clock.phase)
     made.setFloatUniform("intensity", intensity)
-    made.setFloatUniform("color", color[0], color[1], color[2], color[3])
+    val shown = colorShown()
+    made.setFloatUniform("color", shown[0], shown[1], shown[2], shown[3])
     made.setFloatUniform("backdrop", backdrop[0], backdrop[1], backdrop[2], backdrop[3])
+    made.setFloatUniform("count", count)
+    made.setFloatUniform("dotSize", dotSize)
+    made.setFloatUniform("idle", if (idle) 1f else 0f)
+    hasDrawn = true
     paint.shader = made
     canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), paint)
   }
@@ -107,6 +137,8 @@ internal class ShaderSurface(context: Context) : NitroViewGroup(context), Choreo
   }
 
   companion object {
+    const val COLOR_SECONDS = 0.8
+
     val isGpu: Boolean get() = Build.VERSION.SDK_INT >= 33
 
     fun argb(rgba: FloatArray): Int =

@@ -18,7 +18,10 @@ import com.facebook.proguard.annotations.DoNotStrip
 enum class ShaderName(@DoNotStrip @Keep val value: Int) {
   BREATH(0),
   THINKING(1),
-  NOISE(2);
+  NOISE(2),
+  SPHERE(3),
+  CUBE(4),
+  BLOOM(5);
 
   /**
    * Get the String value this ShaderName represents.
@@ -29,6 +32,9 @@ enum class ShaderName(@DoNotStrip @Keep val value: Int) {
         BREATH -> "breath"
         THINKING -> "thinking"
         NOISE -> "noise"
+        SPHERE -> "sphere"
+        CUBE -> "cube"
+        BLOOM -> "bloom"
       }
 
   override fun toString(): String = stringValue
@@ -43,6 +49,9 @@ enum class ShaderName(@DoNotStrip @Keep val value: Int) {
         "breath" -> BREATH
         "thinking" -> THINKING
         "noise" -> NOISE
+        "sphere" -> SPHERE
+        "cube" -> CUBE
+        "bloom" -> BLOOM
         else -> null
       }
   }
