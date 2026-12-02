@@ -34,6 +34,17 @@ export const ChatMessage = Schema.Struct({
 })
 export type ChatMessage = typeof ChatMessage.Type
 
+/**
+ * A file sent with a message goes as a line at the end of its text, such as
+ * `Attached: Plan.pdf (1.5 KB)`. The contract stays text only: the file's
+ * bytes are not uploaded.
+ */
+export const attachmentLine = (name: string, size: string): string => `Attached: ${name} (${size})`
+
+/** The names of the files a message's attachment lines name. */
+export const attachedNames = (text: string): Array<string> =>
+  [...text.matchAll(/^Attached: (.+) \([^()]*\)$/gm)].map(match => match[1]!)
+
 export class ChatError extends Schema.TaggedError<ChatError>()('ChatError', {
   reason: Schema.String,
 }) {}

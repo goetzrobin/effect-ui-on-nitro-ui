@@ -32,6 +32,8 @@ registerApp(
     glassSupported: natives.glassSupported,
     // Sheets come from nitro-system, which has them on iOS only for now.
     hasSheets: NitroModules.hasHybridClass('system.SheetPresenter'),
+    // Chat's messages get nitro-system's context menu where it is built.
+    hasContextMenus: NitroModules.hasHybridClass('system.ContextMenu'),
     // 54 and 34: the status bar and the home indicator on a recent iPhone. The playground does not read the safe area.
     topInset: 54,
     bottomInset: 34,
@@ -45,7 +47,7 @@ registerApp(
       SearchCommands.pipe(
         Layer.provideMerge(SearchEngines.layer({ swift: NoteSearchLive, js: NoteSearch.mainThread({ now: natives.now }) })),
       ),
-      // The System screen: speech, documents and the camera from nitro-system.
+      // speech, documents and the camera from nitro-system: for the System screen, and for Chat's Mic and Attach.
       SystemCommands.pipe(Layer.provideMerge(Layer.mergeAll(SpeechLive, DocumentsLive, CameraLive))),
       // The Chat screen: its RPC client, here talking to the fake server in the app.
       ChatServices.pipe(Layer.provide(chatClient)),

@@ -262,11 +262,24 @@ try {
     phone.views.filter(view => view.kind === 'ListView' && hasRoot(view)).flatMap(list => list.visibleCells().flatMap(cell => cell.allText()))
   check('chat shows the message at once', await waitFor(() => rows().includes('How do I recover?')))
   check('chat offers Stop while the reply comes', screen().includes('Stop'))
+  check('chat thinks with the shader indicator', rows().includes('Thinking'))
   check(
     'chat streams the reply as markdown',
     await waitFor(() => rows().includes('A recovery day') && rows().join('').includes('Rest is part of training, not a break from it.'), 10_000),
   )
   check('chat ends the reply', await waitFor(() => screen().includes('Send'), 10_000))
+  await press('Mic')
+  check('chat, Mic fills the field with what was heard', await waitFor(() => field?.text === 'Hello there.'))
+  await press('+')
+  check('chat, the picked file shows as a chip', await waitFor(() => screen().includes('Plan.pdf, 1.5 KB')))
+  await press('Send')
+  check('chat, the message carries the file', await waitFor(() => rows().includes('Hello there.\n\nAttached: Plan.pdf (1.5 KB)')))
+  check('chat, the reply names the file', await waitFor(() => rows().join('').includes('I have your file Plan.pdf.'), 10_000))
+  check('chat ends the second reply', await waitFor(() => screen().includes('Send'), 10_000))
+  const message = phone.views.find(view => view.menu?.actions.some(action => action.id === 'reply') === true)
+  message?.menu?.onSelect('reply')
+  await wait(50)
+  check('chat, Reply in the context menu quotes the message', field?.text.startsWith('> ') === true)
   const errors = logged.filter(line => line.startsWith('error') || line.startsWith('warn'))
   check(`no errors or warnings logged${errors.length > 0 ? `: ${errors.join(' | ')}` : ''}`, errors.length === 0)
 } catch (error) {

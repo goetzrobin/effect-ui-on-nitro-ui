@@ -38,7 +38,7 @@ export const screens = [
   { screen: 'Tracking', title: 'Tracking', what: 'Follow the marked dots: JavaScript moves them every frame.' },
   { screen: 'System', title: 'System', what: 'Sheet, context menu, speech, a document and the camera.' },
   { screen: 'Fluid', title: 'Fluid', what: 'Throw, flip and snap: springs that keep the finger\'s speed.' },
-  { screen: 'Chat', title: 'Chat', what: 'Replies streamed over Effect RPC, drawn as markdown.' },
+  { screen: 'Chat', title: 'Chat', what: 'Replies streamed as markdown; speak a message or attach a file.' },
 ] as const
 
 const Screen = Schema.Literals(['Menu', ...screens.map(each => each.screen)])
@@ -53,6 +53,8 @@ export const AppProps = Schema.Struct({
   glassSupported: Schema.Boolean,
   /** Whether nitro-system's sheets are in the app (iOS). */
   hasSheets: Schema.Boolean,
+  /** Whether nitro-system's context menus are in the app (iOS). Chat's messages use them. Default false. */
+  hasContextMenus: Schema.optional(Schema.Boolean),
   /** Space at the top for the status bar. The playground does not read the phone's safe area. */
   topInset: Schema.Number,
   /** How this phone draws the `shader` element. */
@@ -118,7 +120,14 @@ export const App = Nitro.component({
         case 'Fluid':
           return Fluid(h, {})
         case 'Chat':
-          return Chat(h, { props: { bottomInset: h.props.bottomInset ?? 0, holdMs: HOLD_MS } })
+          return Chat(h, {
+            props: {
+              bottomInset: h.props.bottomInset ?? 0,
+              holdMs: HOLD_MS,
+              shaderSupport: h.props.shaderSupport,
+              hasContextMenu: h.props.hasContextMenus ?? false,
+            },
+          })
       }
     }
     return h.view.layout({ flex: 1, paddingTop: h.props.topInset }).style({ background: Look.PAPER }).children(

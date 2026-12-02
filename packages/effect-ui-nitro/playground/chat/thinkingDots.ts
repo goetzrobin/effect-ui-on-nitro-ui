@@ -1,10 +1,10 @@
 /**
- * The thinking indicator: three dots that fade in and out in turn while a
- * reply has not sent its first word.
+ * The thinking dots: three dots that fade in and out in turn while a reply
+ * has not sent its first word.
  *
- * It is its own small function so it can be swapped for another view (the
- * Metal shader view being built in `packages/nitro-shader-view` is one
- * candidate). Anything that fills `SIZE` points high works.
+ * Chat shows them only when the app has no shader view. With one, it shows
+ * the shader indicator from `playground/thinking.ts` instead, which keeps
+ * its own time on the native side.
  *
  * The dots are faded by JavaScript on every frame: a Mount sets each dot's
  * `opacity` from the clock, with no Message and no draw, as the moving dot
@@ -57,7 +57,7 @@ const Fade = Mount.make('Thinking/fade', {}, (node: Nitro.Node) =>
 )
 
 /** Three dots that fade in turn. The row's testID is `id`. */
-export const thinking = <Msg>(h: Nitro.H<Msg>, id: string) =>
+export const thinkingDots = <Msg>(h: Nitro.H<Msg>, id: string) =>
   h.view
     .testId(id)
     .layout({ height: SIZE, flexDirection: 'row', alignItems: 'center', gap: 5 })

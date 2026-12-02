@@ -8,12 +8,15 @@
  * delays use Effect's Clock, so a test can run them with TestClock or set
  * them to 0.
  *
+ * A message with attachment lines (see `attachmentLine` in `rpc.ts`) gets a
+ * reply that starts by naming the files.
+ *
  * A reply that is interrupted stops at once: no more words are made, and
  * what was sent so far is saved as the reply.
  */
 import { Effect, Exit, Ref, Stream } from 'effect'
 
-import { ChatError, type ChatMessage, ChatRpcs } from './rpc.ts'
+import { attachedNames, ChatError, type ChatMessage, ChatRpcs } from './rpc.ts'
 
 /** What the fake answers, in turn. Markdown, to show the renderer. */
 export const ANSWERS: ReadonlyArray<string> = [
@@ -117,7 +120,10 @@ export const fakeServer = (options: FakeOptions = {}) => {
             if (text.trim() === '') return yield* new ChatError({ reason: 'The message is empty.' })
             yield* Ref.update(history, messages => [...messages, { id, role: 'user' as const, text }])
             const replyId = `reply-${++replies}`
-            pending.set(replyId, answers[(replies - 1) % answers.length]!)
+            // A message with a file gets a first line that names it.
+            const files = attachedNames(text)
+            const ack = files.length === 0 ? '' : `I have your file ${files.map(name => `**${name}**`).join(' and ')}.\n\n`
+            pending.set(replyId, ack + answers[(replies - 1) % answers.length]!)
             return { replyId }
           }),
         ChatReply: ({ replyId }) => {
