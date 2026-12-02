@@ -17,6 +17,7 @@ import { Counter } from './counter.ts'
 import { Fluid } from './fluid.ts'
 import { FrameBudgetScreen } from './frameBudget.ts'
 import { Glass } from './glass.ts'
+import { MoodMap } from './moodScreen.ts'
 import * as Look from './look.ts'
 import { NativeList } from './nativeList.ts'
 import { Search } from './search.ts'
@@ -31,6 +32,7 @@ export const screens = [
   { screen: 'NativeChat', title: 'Native chat', what: 'The same chat in one native view: list, keyboard and composer.' },
   { screen: 'Fluid', title: 'Fluid', what: 'Throw, flip and snap: springs that keep the finger\'s speed.' },
   { screen: 'Breathing', title: 'Breathing', what: 'A shader orb that eases on its own; JavaScript acts once per phase.' },
+  { screen: 'MoodMap', title: 'Mood map', what: 'Slide a field of feelings; one settles in the middle and changes shape.' },
   { screen: 'Tracking', title: 'Tracking', what: 'Follow the marked dots: JavaScript moves them every frame.' },
   { screen: 'System', title: 'System', what: 'Sheet, context menu, speech, a document and the camera.' },
   { screen: 'Counter', title: 'Counter', what: 'A number and three buttons.' },
@@ -121,6 +123,8 @@ export const App = Nitro.component({
           return System(h, { props: { hasSheets: h.props.hasSheets } })
         case 'Fluid':
           return Fluid(h, {})
+        case 'MoodMap':
+          return MoodMap(h, {})
         case 'NativeChat':
           return NativeChat(h, {})
         case 'Chat':
