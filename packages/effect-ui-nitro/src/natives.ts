@@ -9,7 +9,8 @@
  * React entry, so they are made here with `NitroModules.getHybridClass`,
  * the call Nitro UI's generated code makes (`nitrogen/generated/shared/
  * javascript/ListView.cjs` and the others). Liquid Glass comes from
- * `nitro-ui-glass` the same way, when the app has it.
+ * `nitro-ui-glass` the same way, when the app has it, and so does the
+ * shader view from `nitro-shader-view`.
  */
 import { NitroModules } from 'nitro-core'
 import { Application, Label, ScrollView, ScrollViewContent } from 'nitro-ui-renderer/hybrids'
@@ -23,6 +24,7 @@ import type {
   NPanGestureRecognizer,
   NScrollView,
   NScrollViewContent,
+  NShaderView,
   NTapGestureRecognizer,
   NTextInput,
   Natives,
@@ -43,6 +45,7 @@ export const makeNatives = (): Natives => {
   const Pan = hybridClass<NPanGestureRecognizer>('renderer.PanGestureRecognizer')
   const Glass = optionalClass<NGlassView>('glass.NativeLiquidGlassView')
   const LiquidGlass = optionalClass<object>('glass.LiquidGlass') as unknown as { readonly isSupported: boolean } | undefined
+  const Shader = optionalClass<NShaderView>('shader.ShaderView') as (Constructor<NShaderView> & { readonly isGpu: boolean }) | undefined
   return {
     createView: () => Application.createView() as unknown as NContainerView,
     createLabel: () => new Label() as unknown as NLabel,
@@ -52,6 +55,8 @@ export const makeNatives = (): Natives => {
     createListView: queue => new ListView(queue),
     createGlassView: () => (Glass === undefined ? undefined : new Glass()),
     glassSupported: LiquidGlass?.isSupported ?? false,
+    createShaderView: () => (Shader === undefined ? undefined : new Shader()),
+    shaderSupport: Shader === undefined ? 'none' : Shader.isGpu ? 'gpu' : 'plain',
     createTap: () => new Tap(),
     createLongPress: () => new LongPress(),
     createPan: () => new Pan(),

@@ -10,13 +10,16 @@ import { UiSchema } from '@effect/ui'
 import { Schema } from 'effect'
 
 import * as Nitro from '../src/Nitro.ts'
+import { Breathing, ShaderSupport } from './breathing.ts'
 import { Counter } from './counter.ts'
 import { FrameBudgetScreen } from './frameBudget.ts'
 import { Glass } from './glass.ts'
 import * as Look from './look.ts'
 import { NativeList } from './nativeList.ts'
 import { Search } from './search.ts'
+import { Shaders } from './shaders.ts'
 import { Touch } from './touch.ts'
+import { Tracking } from './tracking.ts'
 import { Typing } from './typing.ts'
 
 export const screens = [
@@ -27,6 +30,9 @@ export const screens = [
   { screen: 'FrameBudget', title: 'Frame budget', what: 'Big work split across frames, three ways.' },
   { screen: 'Search', title: 'Search', what: 'Notes searched off the main thread, or on it.' },
   { screen: 'Glass', title: 'Glass', what: 'Liquid Glass on iOS 26 and later.' },
+  { screen: 'Shaders', title: 'Shaders', what: 'A thinking indicator and calm grain, drawn on the GPU.' },
+  { screen: 'Breathing', title: 'Breathing', what: 'A shader orb that eases on its own; JavaScript acts once per phase.' },
+  { screen: 'Tracking', title: 'Tracking', what: 'Follow the marked dots: JavaScript moves them every frame.' },
 ] as const
 
 const Screen = Schema.Literals(['Menu', ...screens.map(each => each.screen)])
@@ -41,6 +47,10 @@ export const AppProps = Schema.Struct({
   glassSupported: Schema.Boolean,
   /** Space at the top for the status bar. The playground does not read the phone's safe area. */
   topInset: Schema.Number,
+  /** How this phone draws the `shader` element. */
+  shaderSupport: ShaderSupport,
+  /** Where the Tracking game's random rounds start. */
+  seed: Schema.Number,
 })
 
 const titleOf = (screen: Screen): string => screens.find(each => each.screen === screen)?.title ?? 'Effect UI on Nitro'
@@ -87,6 +97,12 @@ export const App = Nitro.component({
           return Search(h, {})
         case 'Glass':
           return Glass(h, { props: { isSupported: h.props.glassSupported } })
+        case 'Shaders':
+          return Shaders(h, { props: { shaderSupport: h.props.shaderSupport } })
+        case 'Breathing':
+          return Breathing(h, { props: { shaderSupport: h.props.shaderSupport } })
+        case 'Tracking':
+          return Tracking(h, { props: { seed: h.props.seed } })
       }
     }
     return h.view.layout({ flex: 1, paddingTop: h.props.topInset }).style({ background: Look.PAPER }).children(

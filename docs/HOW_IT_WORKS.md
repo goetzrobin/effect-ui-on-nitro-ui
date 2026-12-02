@@ -55,6 +55,10 @@ React host config (`NitroRendererHostConfig.ts`) does, without React:
   `dragEnd` event (translation and velocity) when the finger lifts. This is
   still JavaScript on each step, as Nitro UI has no drag that stays on the
   native side, but it is the least work a step can be.
+- `shader` makes `nitro-shader-view`'s view, or a plain stand-in when the
+  app does not have it. Its props go straight to the view; a phase target
+  is sent only when its `step` changes. See
+  [SHADERS_AND_GAMES.md](SHADERS_AND_GAMES.md).
 
 `natives.ts` makes the real views. Views come from
 `nitro-ui-renderer/hybrids`; the list, the recognisers and Liquid Glass are
@@ -132,7 +136,7 @@ Swift one does not.
 
 ## What each screen should show
 
-The menu lists seven screens. Back, top left, returns to it.
+The menu lists ten screens. Back, top left, returns to it.
 
 - **Counter.** A large number and Minus, Reset and Plus. Each press changes
   the number at once.
@@ -204,6 +208,8 @@ The menu lists seven screens. Back, top left, returns to it.
   down. On iOS 26 and later it is Liquid Glass and the line below says
   `Liquid Glass is on.`; elsewhere it is a plain view and says so. The
   button switches between regular and clear glass.
+- **Shaders**, **Breathing** and **Tracking**: see
+  [SHADERS_AND_GAMES.md](SHADERS_AND_GAMES.md#what-each-screen-should-show).
 
 ## Tests
 
@@ -213,13 +219,13 @@ position, recognisers, a frame clock, and a fake layout engine. It records
 every native call. All tests run in Node:
 
 ```sh
-bun run test        # both packages, from the repository root
+bun run test        # every package, from the repository root
 bun run typecheck
 ```
 
-58 tests in `packages/effect-ui-nitro`: the host's operations, components on the fake phone, the list,
-FrameBudget, and every playground screen (Search runs on the note index's
-fake). The tests were written before the code, or checked by putting a
+86 tests in `packages/effect-ui-nitro`: the host's operations, components on the fake phone, the list,
+FrameBudget, the shader element, the tracking game's rules, and every
+playground screen (Search runs on the note index's fake). The tests were written before the code, or checked by putting a
 defect in the code on purpose and watching them go red.
 
 In the app, `bun run bundle` builds the iOS bundle on Linux and
@@ -249,5 +255,7 @@ The ones about timing and touch need a phone to settle:
 - Text fields inside the layout: the host lays out again when a field says
   its size changed, but this was only checked with the fake.
 - Liquid Glass, and `glassSupported` on iOS 26.
+- The shader view: none of its native code has been compiled. See
+  [SHADERS_AND_GAMES.md](SHADERS_AND_GAMES.md#what-needs-a-device).
 - The playground uses a fixed 54 point top inset instead of the safe area.
 - Android was not built.

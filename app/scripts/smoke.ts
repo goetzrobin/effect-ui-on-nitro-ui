@@ -72,6 +72,10 @@ const classes: Record<string, unknown> = {
   'renderer.PanGestureRecognizer': madeBy(() => phone.createPan()),
   'renderer.ViewController': madeBy(() => ({ view: phone.root, addOnSizeChangedListener: () => ({ remove: () => {} }) })),
   'renderer.Window': madeBy(() => ({})),
+  'shader.ShaderView': Object.assign(
+    madeBy(() => phone.createShaderView()!),
+    { isGpu: true },
+  ),
   'noteindex.NoteIndex': madeBy(() => ({
     setNotes: () => Promise.resolve(),
     setQuery: () => {},
@@ -129,7 +133,7 @@ try {
   registerRoot?.({})
   await wait(200)
   const screen = () => phone.root.allText()
-  check('the menu is drawn', ['Counter', 'Typing', 'Native list', 'Touch', 'Frame budget', 'Search', 'Glass'].every(title => screen().includes(title)))
+  check('the menu is drawn', ['Counter', 'Typing', 'Native list', 'Touch', 'Frame budget', 'Search', 'Glass', 'Shaders', 'Breathing', 'Tracking'].every(title => screen().includes(title)))
   await press('Counter')
   check('Counter opens', screen().includes('0') && screen().includes('Plus'))
   await press('Plus')
@@ -158,6 +162,28 @@ try {
     await waitFor(() => screen().some(text => / matches\. Searched in [\d.]+ ms, on the main thread\.$/.test(text))),
   )
   await press('Stop typing')
+  await press('Back')
+  await press('Shaders')
+  check(
+    'shaders shows a thinking shader',
+    phone.views.some(view => view.kind === 'ShaderView' && view.shader === 'thinking' && hasRoot(view)),
+  )
+  await press('Back')
+  await press('Breathing')
+  await press('Start')
+  check('breathing starts with Breathe in', screen().includes('Breathe in'))
+  const orb = phone.views.find(view => view.kind === 'ShaderView' && hasRoot(view))
+  check('the orb is a shader view with a phase target', orb !== undefined && orb.phaseTargets.some(each => each.target === 1))
+  await press('Stop')
+  await press('Back')
+  await press('Tracking')
+  await press('Start')
+  check('tracking starts with the cue', screen().includes('Watch the 3 marked dots.'))
+  check('tracking moves the dots', await waitFor(() => screen().includes('Keep your eyes on them.'), 4000))
+  const dot = phone.views.find(view => view.kind === 'View' && view.translation.x > 0 && hasRoot(view))
+  const before = dot === undefined ? undefined : { ...dot.translation }
+  await wait(300)
+  check('a dot moves', before !== undefined && (dot!.translation.x !== before.x || dot!.translation.y !== before.y))
   const errors = logged.filter(line => line.startsWith('error') || line.startsWith('warn'))
   check(`no errors or warnings logged${errors.length > 0 ? `: ${errors.join(' | ')}` : ''}`, errors.length === 0)
 } catch (error) {

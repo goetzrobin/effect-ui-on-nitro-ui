@@ -53,6 +53,10 @@ export interface ListenerSubscription {
   remove(): void
 }
 
+/** UIKit's timing curves, as Nitro UI's `AnimationCurve` enum numbers them. */
+export const AnimationCurve = { Linear: 0, EaseIn: 1, EaseOut: 2, EaseInOut: 3 } as const
+export type AnimationCurve = (typeof AnimationCurve)[keyof typeof AnimationCurve]
+
 /** A native view. Every other view below is one. */
 export interface NView {
   readonly layoutNodePtr: number
@@ -81,6 +85,8 @@ export interface NView {
    * seconds; a `dampingRatio` of 1 settles with no bounce.
    */
   animateSpring(duration: number, dampingRatio: number, animations: () => void): NAnimator
+  /** The view changes made in `animations` happen over `duration` seconds on `curve`. */
+  animate(duration: number, curve: AnimationCurve, animations: () => void): NAnimator
 }
 
 /** What `Application.createView()` returns. */
@@ -206,6 +212,35 @@ export interface NGlassView extends NView {
   tintColor: number | undefined
 }
 
+/** The shaders `nitro-shader-view` has built in. */
+export type ShaderName = 'breath' | 'thinking' | 'noise'
+
+/**
+ * `nitro-shader-view`'s view: one built-in fragment shader drawn over the
+ * whole view on every frame, on the native side's own clock.
+ */
+export interface NShaderView extends NView {
+  shader: ShaderName
+  /** 0xRRGGBBAA. */
+  color: number
+  /** 0xRRGGBBAA. */
+  backdrop: number
+  /** 0 to 1. */
+  intensity: number
+  /** Stops the shader's clock and any phase easing where they are. */
+  paused: boolean
+  /** Eases the phase from where it is to `target` over `seconds` on the native side. */
+  setPhaseTarget(target: number, seconds: number): void
+}
+
+/**
+ * How shaders are drawn on this phone:
+ * - `gpu`: by `nitro-shader-view` on the GPU (Metal, or AGSL on Android 13 and later);
+ * - `plain`: by `nitro-shader-view` as a plain shape, still on its own clock (older Android);
+ * - `none`: the app has no `nitro-shader-view`; the host stands in a plain view it animates with `View.animate`.
+ */
+export type ShaderSupport = 'gpu' | 'plain' | 'none'
+
 /** The layout engine Nitro UI installs as the global `nitroLayout`. */
 export type LayoutAPI = typeof globalThis.nitroLayout
 
@@ -224,6 +259,9 @@ export interface Natives {
   createGlassView(): NGlassView | undefined
   /** Whether glass is real glass on this phone (iOS 26 and later). */
   readonly glassSupported: boolean
+  /** Undefined when `nitro-shader-view` is not in the app. */
+  createShaderView(): NShaderView | undefined
+  readonly shaderSupport: ShaderSupport
   createTap(): NTapGestureRecognizer
   createLongPress(): NLongPressGestureRecognizer
   createPan(): NPanGestureRecognizer

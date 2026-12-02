@@ -20,6 +20,7 @@
  * `frame()`. `requestAnimationFrame` callbacks wait until `frame()`.
  */
 import type {
+  AnimationCurve,
   Frame,
   FontWeight,
   ListItemDescriptor,
@@ -33,10 +34,13 @@ import type {
   NLongPressGestureRecognizer,
   NPanGestureRecognizer,
   NScrollView,
+  NShaderView,
   NTapGestureRecognizer,
   NTextInput,
   NView,
   Natives,
+  ShaderName,
+  ShaderSupport,
   Point,
   Point3D,
   TextAlignment,
@@ -45,7 +49,23 @@ import type {
 import { GestureState } from '../nitro/types.ts'
 import { fakeLayout } from './FakeLayout.ts'
 
-export type FakeKind = 'View' | 'Label' | 'TextInput' | 'ScrollView' | 'ScrollViewContent' | 'ListView' | 'Cell' | 'GlassView'
+export type FakeKind =
+  | 'View'
+  | 'Label'
+  | 'TextInput'
+  | 'ScrollView'
+  | 'ScrollViewContent'
+  | 'ListView'
+  | 'Cell'
+  | 'GlassView'
+  | 'ShaderView'
+
+/** A phase target a shader view was given, and the fake clock's time then. */
+export interface FakePhaseTarget {
+  readonly target: number
+  readonly seconds: number
+  readonly at: number
+}
 
 type Renderer = (cellId: number, container: NView, itemId: string, index: number) => void
 
@@ -57,7 +77,7 @@ const show = (value: unknown): string => {
   return JSON.stringify(value)
 }
 
-export class FakeView implements NContainerView, NLabel, NTextInput, NScrollView, NListView, NGlassView {
+export class FakeView implements NContainerView, NLabel, NTextInput, NScrollView, NListView, NGlassView, NShaderView {
   readonly layoutNodePtr: number
   readonly children: Array<FakeView> = []
   parent: FakeView | undefined
@@ -104,6 +124,16 @@ export class FakeView implements NContainerView, NLabel, NTextInput, NScrollView
   effect: 'regular' | 'clear' = 'regular'
   interactive = false
   tintColor: number | undefined
+
+  // Shader view. Every parameter is a plain field; phase targets are kept in order.
+  shader: ShaderName = 'noise'
+  backdrop = 0xffffffff
+  intensity = 1
+  private _paused = false
+  readonly phaseTargets: Array<FakePhaseTarget> = []
+  /** Every `animate(...)` asked of this view, in order. */
+  readonly animations: Array<FakeAnimator> = []
+  scale: Point3D = { x: 1, y: 1, z: 1 }
 
   // List state.
   snapshot: ReadonlyArray<ListItemDescriptor> = []
@@ -164,8 +194,26 @@ export class FakeView implements NContainerView, NLabel, NTextInput, NScrollView
     this.springs.push(animator)
     return animator
   }
+  animate(duration: number, curve: AnimationCurve, animations: () => void): NAnimator {
+    this.note(`animate(${duration}, ${curve})`)
+    const animator = new FakeAnimator(duration, Number.NaN, animations, line => this.note(line))
+    this.animations.push(animator)
+    return animator
+  }
   setScale(x: number, y: number, z: number): void {
     this.note(`setScale(${x}, ${y}, ${z})`)
+    this.scale = { x, y, z }
+  }
+  get paused(): boolean {
+    return this._paused
+  }
+  set paused(value: boolean) {
+    this.note(`paused = ${value}`)
+    this._paused = value
+  }
+  setPhaseTarget(target: number, seconds: number): void {
+    this.note(`setPhaseTarget(${target}, ${seconds})`)
+    this.phaseTargets.push({ target, seconds, at: this.phone.now() })
   }
   setRotation(degrees: number): void {
     this.note(`setRotation(${degrees})`)
@@ -409,6 +457,8 @@ export interface FakePhone extends Natives {
 
 export type FakePhoneOptions = Readonly<{
   glass?: boolean
+  /** How the phone draws shaders. Default `gpu`; `none` means the app has no shader view. */
+  shader?: ShaderSupport
   width?: number
   height?: number
   /** Milliseconds the clock moves on each `now()`, so timed work in a test takes time. Default 0. */
@@ -465,6 +515,8 @@ export const makeFakePhone = (options: FakePhoneOptions = {}): FakePhone => {
     },
     createGlassView: () => (options.glass === false ? undefined : phone.make('GlassView')),
     glassSupported: options.glass !== false,
+    createShaderView: () => ((options.shader ?? 'gpu') === 'none' ? undefined : phone.make('ShaderView')),
+    shaderSupport: options.shader ?? 'gpu',
     createTap: () => gesture(new FakeTap()),
     createLongPress: () => gesture(new FakeLongPress()),
     createPan: () => gesture(new FakePan()),

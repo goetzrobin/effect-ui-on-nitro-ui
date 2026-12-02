@@ -45,6 +45,7 @@ import type * as Scope from 'effect/Scope'
 import { processColor } from './color.ts'
 import { NitroNode } from './internal/node.ts'
 import { type ListController, makeListController } from './internal/list.ts'
+import { plainShader, realShader, SHADER_KEYS, type ShaderDriver } from './internal/shader.ts'
 import * as Nitro from './Nitro.ts'
 import {
   GestureState,
@@ -156,6 +157,7 @@ export const makeHost = (natives: Natives, rootView: NView): NitroHostHandle => 
   const cellsToLayout = new Set<NitroNode>()
   const lists = new Map<NitroNode, ListController>()
   const listsToFlush = new Set<ListController>()
+  const shaders = new Map<NitroNode, ShaderDriver>()
   let mainNeedsLayout = false
   let layoutQueued = false
   let context: Context.Context<never> = Context.empty() as Context.Context<never>
@@ -439,6 +441,11 @@ export const makeHost = (natives: Natives, rootView: NView): NitroHostHandle => 
   const setNativeProp = (node: NitroNode, name: string, value: unknown, previous: unknown): void => {
     const view = node.view
     if (view === undefined) return
+    const shader = shaders.get(node)
+    if (shader !== undefined && SHADER_KEYS.includes(name)) {
+      shader.set(name, value, previous)
+      return
+    }
     switch (name) {
       case Nitro.LAYOUT: {
         const next = { ...DEFAULT_LAYOUT[node.tag], ...(value as LayoutStyleProps | undefined) }
@@ -505,7 +512,7 @@ export const makeHost = (natives: Natives, rootView: NView): NitroHostHandle => 
 
   // CREATE
 
-  const createView = (tag: string, props: Readonly<Bag>): { view: NView; content?: NView } => {
+  const createView = (tag: string, props: Readonly<Bag>): { view: NView; content?: NView; shader?: ShaderDriver } => {
     switch (tag) {
       case 'view':
       case 'pressable':
@@ -525,6 +532,12 @@ export const makeHost = (natives: Natives, rootView: NView): NitroHostHandle => 
         return { view: natives.createListView(run => natives.queueMicrotask(run)) }
       case 'glass':
         return { view: natives.createGlassView() ?? natives.createView() }
+      case 'shader': {
+        const real = natives.createShaderView()
+        if (real !== undefined) return { view: real, shader: realShader(real) }
+        const plain = natives.createView()
+        return { view: plain, shader: plainShader(plain, natives) }
+      }
       default:
         throw new Error(`effect-ui-nitro has no <${tag}>. It draws ${Nitro.layoutTags.join(', ')}, text, textInput and list.`)
     }
@@ -581,8 +594,9 @@ export const makeHost = (natives: Natives, rootView: NView): NitroHostHandle => 
     runsMounts: true,
 
     createElement(tag, props) {
-      const { view, content } = createView(tag, props)
+      const { view, content, shader } = createView(tag, props)
       const node = new NitroNode('element', tag, view, content)
+      if (shader !== undefined) shaders.set(node, shader)
       stats.created++
       const defaults = DEFAULT_LAYOUT[tag]
       if (defaults !== undefined) {

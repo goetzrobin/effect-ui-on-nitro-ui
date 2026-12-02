@@ -1,6 +1,7 @@
 /**
  * The Nitro UI element vocabulary for Effect UI: `h.view`, `h.text`,
- * `h.pressable`, `h.scrollView`, `h.textInput`, `h.list` and `h.glass`.
+ * `h.pressable`, `h.scrollView`, `h.textInput`, `h.list`, `h.glass` and
+ * `h.shader`.
  *
  *   const Counter = Nitro.component({ name: 'Counter', model, message }).make({
  *     init: () => ({ count: 0 }),
@@ -28,7 +29,7 @@ import * as View from '@effect/ui/View'
 import * as Context from 'effect/Context'
 
 import type { ColorValue } from './color.ts'
-import type { FontWeight, Natives, NView, TextAlignment } from './nitro/types.ts'
+import type { FontWeight, Natives, NView, ShaderName, TextAlignment } from './nitro/types.ts'
 import type { LayoutStyleProps } from './vendor/nitro-ui/LayoutStyleProps.ts'
 import type { StyleProps } from './vendor/nitro-ui/StyleProps.ts'
 import type { NitroNode } from './internal/node.ts'
@@ -101,6 +102,35 @@ export interface GlassProps extends ViewProps {
 }
 
 /**
+ * Where a shader's phase should go. The native side eases it there over
+ * `seconds`, on its own clock, so JavaScript sends one of these per change
+ * and nothing in between.
+ */
+export interface PhaseTarget {
+  /** 0 to 1 for `breath`: 0 is the smallest orb, 1 the fullest. */
+  readonly value: number
+  readonly seconds: number
+  /** A new step sends the target, even to the same value. A redraw with the same step sends nothing. */
+  readonly step: number
+}
+
+/**
+ * A full-view fragment shader, drawn every frame on the GPU by
+ * `nitro-shader-view`. Without that module the host shows a plain view
+ * with the colour, and a phase target scales it with `View.animate`.
+ */
+export interface ShaderProps extends ViewProps {
+  readonly shader?: ShaderName | undefined
+  readonly color?: ColorValue | undefined
+  readonly backdrop?: ColorValue | undefined
+  /** 0 to 1. */
+  readonly intensity?: number | undefined
+  /** Stops the shader's clock and any phase easing. */
+  readonly paused?: boolean | undefined
+  readonly phase?: PhaseTarget | undefined
+}
+
+/**
  * What a native list shows. Each row is its own small Effect UI tree, made
  * from `row` with `{ item, index }` as props. The phone reuses row views as
  * the list scrolls, and the host gives a reused row new props.
@@ -132,6 +162,7 @@ export interface TagOptions {
   readonly pressable: { readonly style: Look; readonly props: ViewProps }
   readonly scrollView: { readonly style: Look; readonly props: ScrollViewProps }
   readonly glass: { readonly style: Look; readonly props: GlassProps }
+  readonly shader: { readonly style: Look; readonly props: ShaderProps }
   readonly text: { readonly style: TextLook; readonly props: TextProps }
   readonly textInput: { readonly style: Look; readonly props: TextInputProps }
   readonly list: { readonly style: Look; readonly props: ListProps }
@@ -319,7 +350,7 @@ export type NoTextChildren<Msg, R = never> = ReadonlyArray<NoTextContent<Msg, R>
 
 export type NoTextInput<Msg, R = never> = NoTextContent<Msg, R> | false | null | undefined | NoTextChildren<Msg, R>
 
-/** A box: `view`, `pressable`, `scrollView`, `glass`. Refuses bare text. */
+/** A box: `view`, `pressable`, `scrollView`, `glass`, `shader`. Refuses bare text. */
 export class LayoutElement<
   out Msg,
   out R = never,
@@ -374,7 +405,7 @@ export class TextElement<
 
 // THE VOCABULARY
 
-export const layoutTags = ['view', 'pressable', 'scrollView', 'glass'] as const
+export const layoutTags = ['view', 'pressable', 'scrollView', 'glass', 'shader'] as const
 export const textParents = ['text'] as const
 export const voidTags = ['textInput', 'list'] as const
 

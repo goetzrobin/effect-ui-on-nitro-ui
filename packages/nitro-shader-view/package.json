@@ -1,0 +1,29 @@
+{
+  "name": "nitro-shader-view",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "A Nitro UI view that draws one of a few built-in fragment shaders every frame on the GPU: Metal on iOS, AGSL on Android 13 and later.",
+  "imports": {
+    "#nitro/*": "./nitrogen/generated/shared/javascript/*.cjs"
+  },
+  "exports": {
+    ".": "./src/index.ts",
+    "./package.json": "./package.json"
+  },
+  "scripts": {
+    "specs": "nitrogen",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "nitro-core": "1.0.0-alpha.nightly.137.gd4793c40b8b8",
+    "nitro-ui-renderer": "0.2.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.7",
+    "nitrogen": "1.0.0-alpha.nightly.137.gd4793c40b8b8",
+    "typescript": "~6.0.3",
+    "vitest": "^5.1.0"
+  }
+}
