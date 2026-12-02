@@ -42,6 +42,20 @@ describe('the shader element', () => {
     expect(view.paused).toBe(false)
   })
 
+  it('the dot shaders get their count, dot size and idle', () => {
+    const { view, set } = start()
+    set('shader', 'sphere')
+    set('count', 420)
+    set('dotSize', 0.01)
+    set('idle', true)
+    expect(view.shader).toBe('sphere')
+    expect(view.count).toBe(420)
+    expect(view.dotSize).toBe(0.01)
+    expect(view.idle).toBe(true)
+    set('idle', undefined)
+    expect(view.idle).toBe(false)
+  })
+
   it('sends a phase target once per step, even when the value repeats, and never for a redraw with the same step', () => {
     const { phone, view, set } = start()
     set('phase', { value: 1, seconds: 4, step: 1 })

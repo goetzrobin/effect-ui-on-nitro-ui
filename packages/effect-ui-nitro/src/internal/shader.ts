@@ -12,7 +12,7 @@ import type * as Nitro from '../Nitro.ts'
 import { AnimationCurve, type NAnimator, type Natives, type NShaderView, type NView, type ShaderName } from '../nitro/types.ts'
 
 /** Props of a `shader` element the host hands to the driver. */
-export const SHADER_KEYS: ReadonlyArray<string> = ['shader', 'color', 'backdrop', 'intensity', 'paused', 'phase']
+export const SHADER_KEYS: ReadonlyArray<string> = ['shader', 'color', 'backdrop', 'intensity', 'paused', 'phase', 'count', 'dotSize', 'idle']
 
 export interface ShaderDriver {
   readonly set: (name: string, value: unknown, previous: unknown) => void
@@ -42,6 +42,15 @@ export const realShader = (view: NShaderView): ShaderDriver => ({
         return
       case 'phase':
         if (isNewTarget(value, previous)) view.setPhaseTarget(value.value, value.seconds)
+        return
+      case 'count':
+        view.count = (value as number | undefined) ?? 300
+        return
+      case 'dotSize':
+        view.dotSize = (value as number | undefined) ?? 0.012
+        return
+      case 'idle':
+        view.idle = (value as boolean | undefined) ?? false
         return
     }
   },

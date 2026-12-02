@@ -130,6 +130,12 @@ export interface ShaderProps extends ViewProps {
   /** Stops the shader's clock and any phase easing. */
   readonly paused?: boolean | undefined
   readonly phase?: PhaseTarget | undefined
+  /** How many dots `sphere` and `cube` draw. */
+  readonly count?: number | undefined
+  /** A dot's radius as a share of the view's shorter side, for `sphere`, `cube` and `bloom`. */
+  readonly dotSize?: number | undefined
+  /** The dot shaders breathe on their own slow cycle, with no phase targets. */
+  readonly idle?: boolean | undefined
 }
 
 /**
