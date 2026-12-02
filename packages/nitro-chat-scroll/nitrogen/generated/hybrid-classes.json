@@ -1,0 +1,19 @@
+{
+  "version": 2,
+  "classes": {
+    "ChatScroll": {
+      "android": {
+        "implementation": {
+          "className": "HybridChatScroll"
+        },
+        "language": "kotlin"
+      },
+      "apple": {
+        "implementation": {
+          "className": "HybridChatScroll"
+        },
+        "language": "swift"
+      }
+    }
+  }
+}

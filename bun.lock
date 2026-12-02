@@ -55,6 +55,28 @@
         "nitro-ui-runtime": "0.2.0",
       },
     },
+    "packages/nitro-chat-scroll": {
+      "name": "nitro-chat-scroll",
+      "version": "0.0.0",
+      "dependencies": {
+        "nitro-core": "1.0.0-alpha.nightly.137.gd4793c40b8b8",
+      },
+      "devDependencies": {
+        "@types/node": "^22.20.7",
+        "effect": "4.1.6",
+        "nitro-ui-renderer": "0.2.0",
+        "nitrogen": "1.0.0-alpha.nightly.137.gd4793c40b8b8",
+        "typescript": "~6.0.3",
+        "vitest": "^5.1.0",
+      },
+      "peerDependencies": {
+        "effect": "^4.1.6",
+        "nitro-ui-renderer": "0.2.0",
+      },
+      "optionalPeers": [
+        "effect",
+      ],
+    },
     "packages/nitro-fluid": {
       "name": "nitro-fluid",
       "version": "0.0.0",
@@ -384,6 +406,8 @@
     "nanoid": ["nanoid@3.3.20", "", { "bin": { "nanoid": "bin/nanoid.cjs" } }, "sha512-uKdg2G3GNCKQn9byYOpxbGqrT2fGO5KRt5J/8b3pok8rT6qxGWF6hxMyJiEYtAf+FVyYuD9hRaDqX5uPFYJ4ZQ=="],
 
     "napi-windows-process-start-time": ["napi-windows-process-start-time@0.1.0", "", { "os": "win32", "cpu": [ "x64", "arm64", ] }, "sha512-zHxhzKsIFu3elch3eFw69WEUGc79DFhbc3nD/WEOzWL/pFFLZRW13EHnuO0c+0YjncE5uCaS9ICHxOBXkb6vPw=="],
+
+    "nitro-chat-scroll": ["nitro-chat-scroll@workspace:packages/nitro-chat-scroll"],
 
     "nitro-core": ["nitro-core@1.0.0-alpha.nightly.137.gd4793c40b8b8", "", {}, "sha512-9qahcBuzPx+yhhtL4whV798AQ3XtaI5aFUPGE59dNHIT6UDHxGb2jq1BhVNPIGP8wFKd724nIL8KW5fAmWb/jA=="],
 

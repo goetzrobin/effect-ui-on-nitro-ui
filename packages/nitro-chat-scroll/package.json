@@ -1,0 +1,49 @@
+{
+  "name": "nitro-chat-scroll",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "A Nitro module that gives a Nitro UI list the scrolling of a chat app: room for the reply under a sent message, a composer that rides the keyboard on the native side, interactive keyboard dismissal and scroll reports. Pure math, an Effect service and a fake on top.",
+  "module": "src/index.ts",
+  "types": "src/index.ts",
+  "imports": {
+    "#nitro/*": "./nitrogen/generated/shared/javascript/*.cjs"
+  },
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "default": "./src/index.ts"
+    },
+    "./math": "./src/math.ts",
+    "./types": "./src/types.ts",
+    "./testing": "./src/testing/index.ts",
+    "./effect": "./src/effect/index.ts",
+    "./effect/live": "./src/effect/live.ts",
+    "./package.json": "./package.json"
+  },
+  "scripts": {
+    "specs": "nitrogen",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "nitro-core": "1.0.0-alpha.nightly.137.gd4793c40b8b8"
+  },
+  "peerDependencies": {
+    "effect": "^4.1.6",
+    "nitro-ui-renderer": "0.2.0"
+  },
+  "peerDependenciesMeta": {
+    "effect": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.7",
+    "effect": "4.1.6",
+    "nitro-ui-renderer": "0.2.0",
+    "nitrogen": "1.0.0-alpha.nightly.137.gd4793c40b8b8",
+    "typescript": "~6.0.3",
+    "vitest": "^5.1.0"
+  }
+}
