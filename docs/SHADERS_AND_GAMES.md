@@ -24,13 +24,19 @@ Android, and generated bindings in `nitrogen/generated`.
 
 The view draws one built-in fragment shader over its whole area on every
 frame. There is no way to send shader source from JavaScript; it picks one
-of three by name:
+of six by name:
 
 | Name | What it draws |
 |---|---|
 | `breath` | A soft round orb. Its radius follows the phase: 0 small, 1 full. |
 | `thinking` | A band of light that travels across the view, then rests. |
 | `noise` | Slow clouds with fine grain over them. |
+| `sphere` | Dots on a turning sphere, shaded by depth. See [EXPLORATIONS.md](EXPLORATIONS.md). |
+| `cube` | A grid of dots on each face of a turning cube. |
+| `bloom` | Rings of dots that open like a flower as the phase goes from 0 to 1. |
+
+The dot shaders also read `count`, `dotSize` and `idle` (breathe on their
+own 10 second cycle). A new `color` eases there over 0.8 seconds.
 
 JavaScript sets these on the view:
 

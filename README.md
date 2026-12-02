@@ -50,7 +50,7 @@ of running on the main thread.
 ## The layers
 
 ```
-app/                        the playground app: thirteen screens written in Effect UI
+app/                        the playground app: eighteen screens written in Effect UI
   │
 packages/effect-ui-nitro    the host: Effect UI's calls turned into UIKit calls
   ├── NitroHost.ts            create, insert, remove, set props, touch, layout
@@ -323,7 +323,7 @@ it is, still has to be measured on a Mac. See
 
 ## Try it
 
-### The fourteen screens
+### The eighteen screens
 
 The menu lists them. Back, top left, returns to the menu.
 
@@ -332,7 +332,11 @@ The menu lists them. Back, top left, returns to the menu.
 | Chat | Send a question. The reply streams in word by word as markdown. Press Stop mid reply; scroll up while it streams and press Latest. Press Mic and speak; press + to attach a file; long-press a message for Select and Reply. See [docs/CHAT.md](docs/CHAT.md). |
 | Native chat | The same conversation as Chat, drawn by one native view. Send a question: it moves to the top and the reply is written into the space under it. Scroll up while it streams and press the down arrow. Open and drag down the keyboard. Long-press a message for Copy and Reply. See [docs/NATIVE_CHAT.md](docs/NATIVE_CHAT.md). |
 | Fluid | Throw a card, catch one in flight, flip the card, flick the sheet. See [docs/FLUID.md](docs/FLUID.md). |
+| Breathing library | A card per pattern, each a small dot form breathing on its own. Tap the bookmark, then a card to breathe. See [docs/EXPLORATIONS.md](docs/EXPLORATIONS.md). |
 | Breathing | Pick a pattern and press Start. The orb eases on the GPU; JavaScript acts once per phase. |
+| Dot sphere | Press Start. A sphere of dots turns slowly and swells as you breathe in. |
+| Flower breathing | Press Start. Two breaths in, one long out, four rounds; the rings of dots open and loosen, then Well done. |
+| Mood map | Slide the field and let go: it slides a short way and a feeling settles in the middle, changes shape, and a pill comes up. Tap a bubble. |
 | Tracking | Follow the flashing dots for 8 seconds, then tap them. Watch the dropped frames. |
 | System | Open the sheet and drag it between heights; long-press the card; Listen and speak; pick a file and read it; allow the camera and take a photo (a phone only). |
 | Counter | Press Minus, Reset and Plus. Each press changes the number at once. |
@@ -348,7 +352,8 @@ The exact text each screen shows is in
 [docs/HOW_IT_WORKS.md](docs/HOW_IT_WORKS.md#what-each-screen-should-show).
 Shaders, Breathing, Tracking, the shader view and the game's rules are in
 [docs/SHADERS_AND_GAMES.md](docs/SHADERS_AND_GAMES.md); System is in
-[docs/SYSTEM.md](docs/SYSTEM.md).
+[docs/SYSTEM.md](docs/SYSTEM.md); the library, Dot sphere, Flower breathing
+and Mood map are in [docs/EXPLORATIONS.md](docs/EXPLORATIONS.md).
 
 ### Build on a Mac
 
