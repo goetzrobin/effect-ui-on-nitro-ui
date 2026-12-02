@@ -26,6 +26,11 @@ import { Tracking } from './tracking.ts'
 import { Typing } from './typing.ts'
 
 export const screens = [
+  { screen: 'Chat', title: 'Chat', what: 'Replies streamed as markdown; speak a message or attach a file.' },
+  { screen: 'Fluid', title: 'Fluid', what: 'Throw, flip and snap: springs that keep the finger\'s speed.' },
+  { screen: 'Breathing', title: 'Breathing', what: 'A shader orb that eases on its own; JavaScript acts once per phase.' },
+  { screen: 'Tracking', title: 'Tracking', what: 'Follow the marked dots: JavaScript moves them every frame.' },
+  { screen: 'System', title: 'System', what: 'Sheet, context menu, speech, a document and the camera.' },
   { screen: 'Counter', title: 'Counter', what: 'A number and three buttons.' },
   { screen: 'Typing', title: 'Typing', what: 'A text field the Model follows.' },
   { screen: 'NativeList', title: 'Native list', what: 'A feed of 2,000 posts; each cell is its own small tree.' },
@@ -34,11 +39,6 @@ export const screens = [
   { screen: 'Search', title: 'Search', what: 'Notes searched off the main thread, or on it.' },
   { screen: 'Glass', title: 'Glass', what: 'Liquid Glass on iOS 26 and later.' },
   { screen: 'Shaders', title: 'Shaders', what: 'A thinking indicator and calm grain, drawn on the GPU.' },
-  { screen: 'Breathing', title: 'Breathing', what: 'A shader orb that eases on its own; JavaScript acts once per phase.' },
-  { screen: 'Tracking', title: 'Tracking', what: 'Follow the marked dots: JavaScript moves them every frame.' },
-  { screen: 'System', title: 'System', what: 'Sheet, context menu, speech, a document and the camera.' },
-  { screen: 'Fluid', title: 'Fluid', what: 'Throw, flip and snap: springs that keep the finger\'s speed.' },
-  { screen: 'Chat', title: 'Chat', what: 'Replies streamed as markdown; speak a message or attach a file.' },
 ] as const
 
 const Screen = Schema.Literals(['Menu', ...screens.map(each => each.screen)])

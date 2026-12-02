@@ -69,9 +69,14 @@ describe('the playground', () => {
     run(
       Effect.gen(function* () {
         const { app } = yield* start()
-        for (const screen of ['Counter', 'Typing', 'NativeList', 'Touch', 'FrameBudget', 'Search', 'Glass', 'Shaders', 'Breathing', 'Tracking', 'System', 'Fluid', 'Chat']) {
-          expect(app.has(`menu-${screen}`)).toBe(true)
-        }
+        // The newer screens first, then the first seven, then Shaders.
+        const order = ['Chat', 'Fluid', 'Breathing', 'Tracking', 'System', 'Counter', 'Typing', 'NativeList', 'Touch', 'FrameBudget', 'Search', 'Glass', 'Shaders']
+        for (const screen of order) expect(app.has(`menu-${screen}`)).toBe(true)
+        const items = order.map(screen => app.view(`menu-${screen}`))
+        const list = items[0]!.parent!
+        expect(items.every(item => item.parent === list)).toBe(true)
+        const places = items.map(item => list.children.indexOf(item))
+        expect(places).toEqual([...places].sort((a, b) => a - b))
         yield* open(app, 'Counter')
         expect(app.text('title')).toBe('Counter')
         yield* app.press('counter-plus')
